@@ -9,7 +9,7 @@ class Customer extends Model
     protected $fillable = [
         'name',
         'address',
-        'tariff_id', // جایگزین type_id شد
+        // 'tariff_id', <-- این خط حذف شد
         'contracted_demand',
         'voltage_level',
         'meter_number',
@@ -17,14 +17,14 @@ class Customer extends Model
         'payment_identifier',
     ];
 
+    // رابطه جدید با گروه‌های مشترکین
+    public function groups()
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'customer_customer_group');
+    }
+
     public function users()
     {
         return $this->belongsToMany(User::class, 'customer_user');
-    }
-
-    // ارتباط با مدل تعرفه (Tariff)
-    public function tariff()
-    {
-        return $this->belongsTo(Tariff::class);
     }
 }

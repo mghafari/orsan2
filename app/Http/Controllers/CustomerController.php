@@ -3,22 +3,48 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
-use App\Models\Tariff;
+use App\Models\CustomerGroup; // اضافه شدن مدل گروه‌ها
 use Illuminate\Http\Request;
 
 class CustomerController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        // لود کردن مشترکین به همراه نام تعرفه متصل به آن‌ها (Eager Loading)
-        $customers = Customer::with('tariff')->latest()->paginate(10);
-        return view('customers.index', compact('customers'));
+        $query = Customer::with('groups')->latest();
+
+        // فیلتر جستجوی متنی
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('bill_identifier', 'like', "%{$search}%");
+            });
+        }
+
+        // فیلتر سطح ولتاژ
+        if ($request->filled('voltage_level')) {
+            $query->where('voltage_level', $request->voltage_level);
+        }
+
+        // فیلتر بر اساس گروه انتخابی از منوی کشویی
+        if ($request->filled('group_id')) {
+            $query->whereHas('groups', function($q) use ($request) {
+                $q->where('customer_groups.id', $request->group_id);
+            });
+        }
+
+        $customers = $query->paginate(10)->withQueryString();
+
+        // ارسال گروه‌ها به ویو برای ساخت منوی کشویی
+        $groups = CustomerGroup::orderBy('priority')->get();
+
+        return view('customers.index', compact('customers', 'groups'));
     }
 
     public function create()
     {
-        $tariffs = Tariff::all();
-        return view('customers.create', compact('tariffs'));
+        $groups = CustomerGroup::orderBy('priority')->get();
+        return view('customers.create', compact('groups'));
     }
 
     public function store(Request $request)
@@ -26,15 +52,21 @@ class CustomerController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'address' => 'nullable|string',
-            'tariff_id' => 'nullable|exists:tariffs,id',
             'contracted_demand' => 'nullable|numeric|min:0',
             'voltage_level' => 'nullable|in:فوق توزیع,متوسط,ضعیف',
             'meter_number' => 'nullable|string|max:100',
             'bill_identifier' => 'nullable|string|max:100',
             'payment_identifier' => 'nullable|string|max:100',
+            'group_ids' => 'nullable|array', // دریافت آرایه گروه‌ها
+            'group_ids.*' => 'exists:customer_groups,id',
         ]);
 
-        Customer::create($validated);
+        $customer = Customer::create($validated);
+
+        // اتصال گروه‌های انتخاب شده به مشترک
+        if ($request->has('group_ids')) {
+            $customer->groups()->sync($request->group_ids);
+        }
 
         return redirect()->route('customers.index')
             ->with('success', 'مشترک جدید با موفقیت ثبت شد.');
@@ -42,8 +74,8 @@ class CustomerController extends Controller
 
     public function edit(Customer $customer)
     {
-        $tariffs = Tariff::all();
-        return view('customers.edit', compact('customer', 'tariffs'));
+        $groups = CustomerGroup::orderBy('priority')->get();
+        return view('customers.edit', compact('customer', 'groups'));
     }
 
     public function update(Request $request, Customer $customer)
@@ -51,15 +83,19 @@ class CustomerController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'address' => 'nullable|string',
-            'tariff_id' => 'nullable|exists:tariffs,id',
             'contracted_demand' => 'nullable|numeric|min:0',
             'voltage_level' => 'nullable|in:فوق توزیع,متوسط,ضعیف',
             'meter_number' => 'nullable|string|max:100',
             'bill_identifier' => 'nullable|string|max:100',
             'payment_identifier' => 'nullable|string|max:100',
+            'group_ids' => 'nullable|array',
+            'group_ids.*' => 'exists:customer_groups,id',
         ]);
 
         $customer->update($validated);
+
+        // بروزرسانی گروه‌های متصل به مشترک
+        $customer->groups()->sync($request->group_ids ?? []);
 
         return redirect()->route('customers.index')
             ->with('success', 'اطلاعات مشترک با موفقیت بروزرسانی شد.');
@@ -68,7 +104,6 @@ class CustomerController extends Controller
     public function destroy(Customer $customer)
     {
         $customer->delete();
-
         return redirect()->route('customers.index')
             ->with('success', 'مشترک مورد نظر حذف شد.');
     }
