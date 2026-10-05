@@ -13,7 +13,6 @@ return new class extends Migration
             $table->text('address')->nullable();
 
             // تغییر از type_id به tariff_id (متصل به جدول تعرفه‌ها)
-            $table->foreignId('tariff_id')->nullable()->constrained('tariffs')->nullOnDelete();
 
             $table->decimal('contracted_demand', 10, 2)->nullable()->comment('قدرت قراردادی');
             $table->enum('voltage_level', ['فوق توزیع', 'متوسط', 'ضعیف'])->nullable()->comment('سطح ولتاژ');

@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
 
-    <title>@yield('title', 'CRM')</title>
+    <title>@yield('title', 'ORSAN')</title>
 
     <link rel="icon"
           href="{{ asset('assets/images/brand-logos/favicon.ico') }}"
@@ -66,7 +66,13 @@
 </head>
 
 <body>
-
+<!-- Loader -->
+<div id="loader" class="d-flex align-items-center justify-content-center position-fixed top-0 start-0 w-100 h-100 bg-white" style="z-index: 99999;">
+    <div class="spinner-border text-success" role="status">
+        <span class="visually-hidden">در حال بارگذاری...</span>
+    </div>
+</div>
+<!-- /Loader -->
 <div class="page">
 
     @include('layouts.partials.header')
@@ -99,7 +105,12 @@
         </div>
 
     </div>
-
+    <!-- Scroll To Top -->
+    <div class="scrollToTop">
+        <span class="arrow"><i class="ri-arrow-up-s-fill fs-20"></i></span>
+    </div>
+    <div id="back-to-top"></div>
+    <!-- /Scroll To Top -->
 </div>
 
 

@@ -26,7 +26,7 @@
     (popoverTriggerEl) => new bootstrap.Popover(popoverTriggerEl)
   );
 
-  
+
   /* breadcrumb date range picker */
   if (document.querySelector("#switcher-canvas")) {
     //switcher color pickers
@@ -255,7 +255,7 @@
       html.style.removeProperty("--light-rgb");
       html.style.removeProperty("--form-control-bg");
       html.style.removeProperty("--input-border");
-      
+
       if (document.querySelector("#switcher-canvas")) {
         document.querySelector("#switcher-header-light").checked = true;
         document.querySelector("#switcher-menu-light").checked = true;
@@ -279,7 +279,7 @@
       if (!localStorage.getItem("primaryRGB")) {
         html.setAttribute("style", "");
       }
-      
+
       if (document.querySelector("#switcher-canvas")) {
         document.querySelector("#switcher-dark-theme").checked = true;
         document.querySelector("#switcher-menu-dark").checked = true;
@@ -319,10 +319,10 @@
   });
   /* Choices JS */
 
-  /* footer year */
-  document.getElementById("year").innerHTML = new Date().getFullYear();
-  /* footer year */
-
+    const yearElement = document.getElementById("year");
+    if (yearElement) {
+        yearElement.innerHTML = new Date().getFullYear();
+    }
   /* node waves */
   Waves.attach(".btn-wave", ["waves-light"]);
   Waves.init();
@@ -459,7 +459,7 @@ function exitFullscreen() {
 // Listen for fullscreen change event
 document.addEventListener("fullscreenchange", handleFullscreenChange);
 function handleFullscreenChange() {
-  
+
   let open = document.querySelector(".full-screen-open");
   let close = document.querySelector(".full-screen-close");
 

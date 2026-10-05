@@ -107,4 +107,38 @@ class CustomerController extends Controller
         return redirect()->route('customers.index')
             ->with('success', 'مشترک مورد نظر حذف شد.');
     }
+    /**
+     * واکشی دوره‌های دارای مصرف برای مشترک مشخص‌شده (AJAX)
+     */
+    public function consumptionPeriods(\App\Models\Customer $customer)
+    {
+        // واکشی رکوردهای مصرف به همراه دوره مربوطه
+        $consumptions = $customer->consumptions()
+            ->with('period')
+            ->orderByDesc('id')
+            ->get();
+
+        $data = $consumptions->map(function ($consumption) {
+            $period = $consumption->period;
+            if (!$period) {
+                return null;
+            }
+
+            $monthTitle = $period->month_name
+                ?? (\App\Models\PeriodType::MONTH_TITLE[$period->month] ?? $period->month);
+
+            return [
+                'value' => $period->id,
+                'title' => "دوره {$monthTitle} {$period->year}",
+            ];
+        })
+            ->filter()
+            ->unique('value')
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => $data,
+        ]);
+    }
 }

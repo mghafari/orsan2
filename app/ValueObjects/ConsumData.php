@@ -1,0 +1,142 @@
+<?php
+
+namespace App\ValueObjects;
+
+use App\Models\Consumption as ConsumptionModel;
+
+class ConsumData
+{
+    public function __construct(
+        public readonly float $mid,
+        public readonly float $peak,
+        public readonly float $low,
+        public readonly float $friday,
+        public readonly float $usePower,
+        public readonly float $contractPower,
+        public readonly float $reactive,
+        public readonly int $adjustment_type = 0,
+        public readonly float $adjustment = 0,
+        public readonly float $debt = 0,
+    ) {}
+
+    /**
+     * مجموع مصرف اکتیو در ۴ بازه زمانی
+     */
+    public function total(): float
+    {
+        return $this->mid + $this->peak + $this->low + $this->friday;
+    }
+
+    /**
+     * میانگین توان مصرفی بر حسب کیلووات
+     */
+    public function averageKWhPerHour(int $dayCount): float
+    {
+        if ($dayCount <= 0) return 0.0;
+        return round(($this->total() / $dayCount) / 24, 3);
+    }
+
+    /**
+     * میانگین توان بر حسب مگاوات
+     */
+    public function averageMWhPerHour(int $dayCount): float
+    {
+        return $this->averageKWhPerHour($dayCount) / 1000;
+    }
+
+    /**
+     * مشترک دیماند زیر ۱ مگاوات (معاف از ماده ۱۶ جهش تولید)
+     */
+    public function isSmallUser(): bool
+    {
+        return $this->usePower < 1000;
+    }
+
+    /**
+     * سهم درصدی هر بازه از کل مصرف
+     */
+    public function percent(): array
+    {
+        $total = $this->total();
+        if ($total <= 0) {
+            return ['mid' => 0, 'peak' => 0, 'low' => 0, 'friday' => 0];
+        }
+
+        $raw = [
+            'mid'    => ($this->mid / $total) * 100,
+            'peak'   => ($this->peak / $total) * 100,
+            'low'    => ($this->low / $total) * 100,
+            'friday' => ($this->friday / $total) * 100,
+        ];
+
+        $percent = [];
+        foreach ($raw as $key => $value) {
+            $percent[$key] = round($value, 1);
+        }
+
+        $sum = array_sum($percent);
+        $diff = round(100 - $sum, 1);
+
+        if ($diff != 0) {
+            $maxKey = array_keys($percent, max($percent))[0];
+            $percent[$maxKey] = round($percent[$maxKey] + $diff, 1);
+        }
+
+        return $percent;
+    }
+
+    /**
+     * تبدیل از مدل Eloquent
+     */
+    public static function fromModel(ConsumptionModel $model): self
+    {
+        return new self(
+            mid:             (float) ($model->all_mid_use ?? 0),
+            peak:            (float) ($model->all_pik_use ?? 0),
+            low:             (float) ($model->all_low_use ?? 0),
+            friday:          (float) ($model->all_friday_use ?? 0),
+            usePower:        (float) ($model->use_power ?? 0),
+            contractPower:   (float) ($model->contract_power ?? 0),
+            reactive:        (float) ($model->reactive_use ?? 0),
+            adjustment_type: (int)   ($model->adjustment_type ?? 0),
+            adjustment:      (float) ($model->adjustment ?? 0),
+            debt:            (float) ($model->debt ?? 0),
+        );
+    }
+
+    /**
+     * ساخت شیء از آرایه خام (جهت شبیه‌سازی یا دریافت داده از فرم)
+     */
+    public static function fromArray(array $array): self
+    {
+        return new self(
+            mid:             (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
+            peak:            (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
+            low:             (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
+            friday:          (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
+            usePower:        (float) ($array['usePower'] ?? $array['use_power'] ?? 0),
+            contractPower:   (float) ($array['contractPower'] ?? $array['contract_power'] ?? 0),
+            reactive:        (float) ($array['reactive'] ?? $array['reactive_use'] ?? 0),
+            adjustment_type: (int)   ($array['adjustment_type'] ?? 0),
+            adjustment:      (float) ($array['adjustment'] ?? 0),
+            debt:            (float) ($array['debt'] ?? 0),
+        );
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'mid'             => $this->mid,
+            'peak'            => $this->peak,
+            'low'             => $this->low,
+            'friday'          => $this->friday,
+            'usePower'        => $this->usePower,
+            'contractPower'   => $this->contractPower,
+            'reactive'        => $this->reactive,
+            'total'           => $this->total(),
+            'adjustment_type' => $this->adjustment_type,
+            'adjustment'      => $this->adjustment,
+            'debt'            => $this->debt,
+        ];
+    }
+}

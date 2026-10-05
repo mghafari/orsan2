@@ -27,4 +27,13 @@ class Customer extends Model
     {
         return $this->belongsToMany(User::class, 'customer_user');
     }
+
+    public function customerGroups()
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'customer_customer_group');
+    }
+    public function consumptions()
+    {
+        return $this->hasMany(Consumption::class, 'customer_id');
+    }
 }
