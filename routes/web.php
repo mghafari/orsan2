@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\ConsumptionController;
 use App\Http\Controllers\TermSettingController;
 use App\Http\Controllers\Report\BillController;
+use App\Http\Controllers\ProcurementAdvisorController;
 
 
 
@@ -59,4 +60,12 @@ Route::prefix('reports')->name('reports.')->group(function () {
 Route::get('customers/{customer}/consumption-periods', [CustomerController::class, 'consumptionPeriods'])
     ->name('customers.consumption-periods');
 
+Route::get('/reports/bill/pdf', [\App\Http\Controllers\Report\BillController::class, 'exportPdf'])->name('reports.bill.pdf');
 
+
+
+Route::prefix('procurement-advisor')->name('procurement.')->group(function () {
+    Route::get('/', [ProcurementAdvisorController::class, 'index'])->name('index');
+    Route::get('/setup', [ProcurementAdvisorController::class, 'fetchPeriodSetup'])->name('setup');
+    Route::post('/optimize', [ProcurementAdvisorController::class, 'optimize'])->name('optimize');
+});

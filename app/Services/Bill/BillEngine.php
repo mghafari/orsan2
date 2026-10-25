@@ -5,13 +5,13 @@ namespace App\Services\Bill;
 use App\DTO\Bill\BillResult;
 use App\ValueObjects\ConsumData;
 
-
 class BillEngine
 {
     public function __construct(
         protected Rate $rate,
         protected ConsumData $consum,
-        protected PurchasesBag $purchases
+        protected PurchasesBag $purchases,
+        protected mixed $customer = null // اضافه شد (سازگار با حالت ۳ پارامتری یا ۴ پارامتری)
     ) {}
 
     public function calculate(): BillResult
@@ -67,7 +67,21 @@ class BillEngine
         $details['power_factor'] = $reactiveService->powerFactor();
         $details['loss_factor']  = $reactiveService->lossFactor();
 
-        // ۱۰. عوارض برق ۱۰٪ (Charge)
+        // ۱۰. تحلیل ضریب بار (Load Factor)
+        $contractDemand = (float) (
+            $this->consum->contractPower
+            ?? $this->customer?->contracted_demand
+            ?? $this->customer?->demand
+            ?? 0
+        );
+        $loadFactorService = new LoadFactor(
+            consumption:    $this->consum,
+            contractDemand: $contractDemand,
+            daysCount:      (int) ($this->consum->days_count ?? 30)
+        );
+        $details['load_factor'] = $loadFactorService->percentage();
+
+        // ۱۱. عوارض برق ۱۰٪ (Charge)
         $adjustmentForCharge = ($this->consum->adjustment_type == 1) ? $this->consum->adjustment : 0;
         $made16Factor = (100 - $this->rate->made16Percent()) / 100;
 
@@ -82,7 +96,7 @@ class BillEngine
 
         $chargePrice = $chargeBase / 10;
 
-        // ۱۱. مالیات بر ارزش افزوده ۱۰٪ (Tax)
+        // ۱۲. مالیات بر ارزش افزوده ۱۰٪ (Tax)
         $taxBase = $niabatPrice
             + $diffPrice
             + $renewablePrice
@@ -95,6 +109,7 @@ class BillEngine
 
         $taxPrice = $taxBase / 10;
 
+        // ۱۳. ساخت خروجی نهایی همراه با تزریق کامل سرویس‌ها
         return new BillResult(
             niabatPrice:              $niabatPrice,
             differencePrice:          $diffPrice,
@@ -112,7 +127,10 @@ class BillEngine
             details:                  $details,
             rate:                     $this->rate,
             consum:                   $this->consum,
-            purchases:                $this->purchases
+            purchases:                $this->purchases,
+            reactive:                 $reactiveService,    // سرویس راکتیو اضافه شد
+            loadFactor:               $loadFactorService,  // سرویس ضریب بار اضافه شد
+            customer:                 $this->customer      // مدل مشتری اضافه شد
         );
     }
 }

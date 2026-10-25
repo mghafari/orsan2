@@ -5,61 +5,54 @@ namespace App\Http\Controllers\Report;
 use App\Http\Controllers\Controller;
 use App\Models\Consumption;
 use App\Models\Customer;
-use App\Models\Period; // در صورت نامگذاری PeriodType، نام مدل را در اینجا قرار دهید
+use App\Models\Period;
 use App\Services\Bill\CustomerBillService;
+use App\Services\Bill\DifferenceCalculator;
 use App\Services\Bill\Niabat;
-use App\Services\Bill\PurchasesBag;
-use App\Services\Bill\Rate;
 use App\Services\Report\CostPerKW;
 use App\Services\Report\PurchaseProfit;
-use App\ValueObjects\ConsumData;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\Facade\Pdf as DomPdf;
 use Illuminate\Http\Request;
 use RuntimeException;
-use App\Services\Bill\DifferenceCalculator;
-
+use Spatie\Browsershot\Browsershot;
+use Spatie\LaravelPdf\Enums\Format;
+use Spatie\LaravelPdf\Facades\Pdf as SpatiePdf;
 
 class BillController extends Controller
 {
-    public function __construct(
-        protected CustomerBillService $billService
-    ) {}
+    public function __construct(protected CustomerBillService $billService)
+    {
+    }
 
     /**
-     * ۱. نمایش کامل صورتحساب دوره در ویو همراه با سود خریدها و بهای تمام‌شده هر کیلووات
-     */
-    /**
-     * نمایش صورتحساب تفصیلی مشترک همراه با آنالیز سود و بهای تمام‌شده
+     * ۱. نمایش صورتحساب تفصیلی مشترک همراه با آنالیز سود و بهای تمام‌شده
      */
     public function bill(Request $request)
     {
         $rows = [
             ['label' => 'میان‌باری', 'key' => 'mid'],
-            ['label' => 'اوج‌‌بار',   'key' => 'peak'],
-            ['label' => 'کم‌باری',   'key' => 'low'],
-            ['label' => 'اوج جمعه',  'key' => 'friday'],
+            ['label' => 'اوج‌‌بار', 'key' => 'peak'],
+            ['label' => 'کم‌باری', 'key' => 'low'],
+            ['label' => 'اوج جمعه', 'key' => 'friday'],
         ];
 
         $customers = Customer::orderBy('name')->get();
-        $periods   = Period::orderByDesc('year')->orderByDesc('month')->get();
+        $periods = Period::orderByDesc('year')->orderByDesc('month')->get();
 
-        // پشتیبانی هم‌زمان از هر دو فرم نام‌گذاری پارامترها (camelCase و snake_case)
         $customerId = $request->input('customer_id', $request->input('customerId'));
-        $periodId   = $request->input('period_id', $request->input('periodTypeId'));
+        $periodId = $request->input('period_id', $request->input('periodTypeId'));
 
-        // اگر هنوز مشترک یا دوره انتخاب نشده باشد، صفحه با فرم فیلتر باز می‌شود
         if (!$customerId || !$periodId) {
-            return view('admin.report.bill', compact('customers', 'periods', 'rows'));
+            return view('report.bill', compact('customers', 'periods', 'rows'));
         }
 
         $customer = Customer::find($customerId);
-        $period   = Period::find($periodId);
+        $period = Period::find($periodId);
 
         if (!$customer || !$period) {
             return back()->with('error', 'مشترک یا دوره انتخابی معتبر نیست.');
         }
 
-        // واکشی رکورد مصرف دوره به همراه مشترک، دوره و تمام خریدهای ثبت‌شده
         $consumption = Consumption::with(['purchases', 'customer', 'period'])
             ->where('customer_id', $customer->id)
             ->where('period_id', $period->id)
@@ -70,31 +63,25 @@ class BillController extends Controller
         }
 
         try {
-            // ۱. اجرای محاسبات جامع از طریق موتور صورتحساب
             $bill = $this->billService->calculateForConsumption($consumption);
-
-            // ۲. درصد تغییر مصرف نسبت به دوره قبل
             $change = $this->billService->consumptionChangePercent($consumption);
-
-            // ۳. سرویس‌های تحلیلی سود خریدها و بهای تمام‌شده هر کیلووات
-            $profit    = new PurchaseProfit($bill);
+            $profit = new PurchaseProfit($bill);
             $costPerKw = new CostPerKW($bill);
 
-            // ۴. آماده‌سازی ریزمحاسبات برای جداول مابه‌التفاوت و نیابت در ویو
-            $rate             = $bill->rate;
-            $diffCalculator   = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
+            $rate = $bill->rate;
+            $diffCalculator = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
             $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
 
         } catch (RuntimeException $e) {
             return view('report.bill', [
-                'bill'        => null,
-                'rows'        => $rows,
-                'customers'   => $customers,
-                'periods'     => $periods,
-                'customer'    => $customer,
-                'period'      => $period,
+                'bill' => null,
+                'rows' => $rows,
+                'customers' => $customers,
+                'periods' => $periods,
+                'customer' => $customer,
+                'period' => $period,
                 'consumption' => $consumption,
-                'error'       => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
 
@@ -120,11 +107,10 @@ class BillController extends Controller
      */
     public function consum(Request $request)
     {
-        $customers  = Customer::orderBy('name')->get();
+        $customers = Customer::orderBy('name')->get();
         $customerId = $request->input('customer_id', $request->input('customerId', $customers->first()?->id));
-        $customer   = Customer::findOrFail($customerId);
+        $customer = Customer::findOrFail($customerId);
 
-        // واکشی رکوردهای مصرف در بازه زمانی تعیین‌شده
         $consumptions = $customer->consumptions()
             ->with('period')
             ->when($request->filled(['from', 'to']), function ($query) use ($request) {
@@ -135,25 +121,25 @@ class BillController extends Controller
 
         $rows = [
             ['label' => 'میان‌باری', 'key' => 'mid'],
-            ['label' => 'اوج‌بار',   'key' => 'peak'],
-            ['label' => 'کم‌باری',   'key' => 'low'],
-            ['label' => 'اوج جمعه',  'key' => 'friday'],
+            ['label' => 'اوج‌بار', 'key' => 'peak'],
+            ['label' => 'کم‌باری', 'key' => 'low'],
+            ['label' => 'اوج جمعه', 'key' => 'friday'],
         ];
 
         $report = [];
-        foreach ($consumptions as $index => $cons) {
+        foreach ($consumptions as $cons) {
             $totalActive = $cons->all_mid_use + $cons->all_pik_use + $cons->all_low_use + $cons->all_friday_use;
-            $periodName  = $cons->period ? ($cons->period->month_name . ' ' . $cons->period->year) : '-';
+            $periodName = $cons->period ? ($cons->period->month_name . ' ' . $cons->period->year) : '-';
 
             $report[] = [
-                'term'   => $periodName,
-                'mid'    => $cons->all_mid_use,
-                'peak'   => $cons->all_pik_use,
-                'low'    => $cons->all_low_use,
+                'term' => $periodName,
+                'mid' => $cons->all_mid_use,
+                'peak' => $cons->all_pik_use,
+                'low' => $cons->all_low_use,
                 'friday' => $cons->all_friday_use,
-                'all'    => $totalActive,
+                'all' => $totalActive,
                 'change' => $this->billService->consumptionChangePercent($cons),
-                'avg'    => $this->billService->avgTermConsume($cons),
+                'avg' => $this->billService->avgTermConsume($cons),
             ];
         }
 
@@ -161,19 +147,19 @@ class BillController extends Controller
     }
 
     /**
-     * ۳. صدور مستقیم فایل PDF صورتحساب دوره
+     * ۳. صدور مستقیم فایل PDF سنتی با DomPDF
      */
     public function exportPdfBill(Request $request)
     {
         $customerId = $request->input('customer_id', $request->input('customerId'));
-        $periodId   = $request->input('period_id', $request->input('periodTypeId'));
+        $periodId = $request->input('period_id', $request->input('periodTypeId'));
 
         if (!$customerId || !$periodId) {
             return back()->with('error', 'انتخاب مشترک و دوره الزامی است.');
         }
 
         $customer = Customer::findOrFail($customerId);
-        $period   = Period::findOrFail($periodId);
+        $period = Period::findOrFail($periodId);
 
         $consumption = Consumption::with(['purchases', 'customer', 'period'])
             ->where('customer_id', $customer->id)
@@ -186,18 +172,18 @@ class BillController extends Controller
 
             $rows = [
                 ['label' => 'میان‌باری', 'key' => 'mid'],
-                ['label' => 'اوج‌بار',   'key' => 'peak'],
-                ['label' => 'کم‌باری',   'key' => 'low'],
-                ['label' => 'اوج جمعه',  'key' => 'friday'],
+                ['label' => 'اوج‌بار', 'key' => 'peak'],
+                ['label' => 'کم‌باری', 'key' => 'low'],
+                ['label' => 'اوج جمعه', 'key' => 'friday'],
             ];
 
-            $pdf = Pdf::loadView('report.pdf.bill', compact('bill', 'rows', 'customer', 'period', 'change', 'consumption'))
+            $pdf = DomPdf::loadView('report.pdf.bill', compact('bill', 'rows', 'customer', 'period', 'change', 'consumption'))
                 ->setPaper('a4', 'portrait')
                 ->setOptions([
-                    'encoding'        => 'UTF-8',
+                    'encoding' => 'UTF-8',
                     'isHtml5ParserEnabled' => true,
                     'isRemoteEnabled' => true,
-                    'defaultFont'     => 'Vazirmatn',
+                    'defaultFont' => 'Vazirmatn',
                 ]);
 
             return $pdf->download("bill-{$customer->id}-{$period->id}.pdf");
@@ -205,5 +191,58 @@ class BillController extends Controller
         } catch (RuntimeException $e) {
             return back()->with('error', 'خطا در صدور فایل PDF: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * ۴. صدور PDF گرافیکی با Spatie Laravel PDF و رندر کامل نمودارهای ApexCharts
+     */
+    public function exportPdf(Request $request)
+    {
+        $customerId = $request->input('customer_id', $request->input('customerId', 2));
+        $periodId = $request->input('period_id', $request->input('periodTypeId', 16));
+
+        $customer = Customer::findOrFail($customerId);
+        $period = Period::findOrFail($periodId);
+
+        // واکشی داده‌های مصرف و محاسبه صورتحساب
+        $consumption = Consumption::with(['purchases', 'customer', 'period'])
+            ->where('customer_id', $customer->id)
+            ->where('period_id', $period->id)
+            ->firstOrFail();
+
+        $bill = $this->billService->calculateForConsumption($consumption);
+        $change = $this->billService->consumptionChangePercent($consumption);
+        $diffCalculator = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
+        $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
+
+        $profit = new PurchaseProfit($bill);
+        $costPerKw = new CostPerKW($bill);
+        $rate = $bill->rate;
+        $rows = [
+            ['label' => 'میان‌باری', 'key' => 'mid'],
+            ['label' => 'اوج‌‌بار', 'key' => 'peak'],
+            ['label' => 'کم‌باری', 'key' => 'low'],
+            ['label' => 'اوج جمعه', 'key' => 'friday'],
+        ];
+
+        // تشخیص مسیر مرورگر کروم یا اج در ویندوز
+        // تشخیص مسیر مرورگر کروم یا اج در ویندوز
+        $chromePath = match (true) {
+            file_exists('C:\Program Files\Google\Chrome\Application\chrome.exe')       => 'C:\Program Files\Google\Chrome\Application\chrome.exe',
+            file_exists('C:\Program Files (x86)\Google\Chrome\Application\chrome.exe') => 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+            file_exists('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') => 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+            default => 'C:\Program Files\Google\Chrome\Application\chrome.exe',
+        };
+
+        return SpatiePdf::view('report.bill.pdf',compact('bill', 'customer', 'period', 'rows', 'consumption','change','diffCalculator','niabatCalculator','rate','profit','costPerKw'))
+            ->withBrowsershot(function (Browsershot $browsershot) use ($chromePath) {
+                $browsershot->setChromePath($chromePath)
+                    ->noSandbox()
+                    ->dismissDialogs()
+                    ->waitUntilNetworkIdle();
+            })
+            ->format(Format::A4)
+            ->landscape()
+            ->name("bill-{$customer->id}-{$period->id}.pdf");
     }
 }

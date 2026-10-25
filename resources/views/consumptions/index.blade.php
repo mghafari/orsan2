@@ -10,6 +10,18 @@
         .btn-custom-green { background-color: #1a4d2e; color: #fff; border: none; transition: all 0.3s; }
         .btn-custom-green:hover { background-color: #133a22; color: #fff; box-shadow: 0 4px 8px rgba(26, 77, 46, 0.2); }
 
+        .btn-analysis {
+            color: #1a4d2e;
+            border-color: #1a4d2e;
+            transition: all 0.2s ease-in-out;
+        }
+        .btn-analysis:hover {
+            background-color: #1a4d2e;
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 3px 6px rgba(26, 77, 46, 0.15);
+        }
+
         /* استایل اختصاصی برای Select2 در بخش فیلتر */
         .select2-container .select2-selection--single { height: 38px; border: 1px solid #dee2e6; border-radius: 6px; }
         .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 38px; }
@@ -23,7 +35,7 @@
             <h1 class="page-title fw-bold fs-20 mb-1 text-custom-brown">
                 <i class="ri-list-check-2 align-middle me-1"></i> لیست مصارف و خریدهای مشترکین
             </h1>
-            <p class="text-muted fs-13 mb-0">مدیریت، ویرایش و مشاهده اطلاعات کنتور و خریدهای ثبت‌شده در دوره‌های مختلف</p>
+            <p class="text-muted fs-13 mb-0">مدیریت، ویرایش، آنالیز ممیزی و مشاهده اطلاعات کنتور و خریدهای ثبت‌شده در دوره‌های مختلف</p>
         </div>
         <div class="mt-3 mt-md-0">
             <a href="{{ route('consumptions.create') }}" class="btn btn-custom-green shadow-sm">
@@ -92,8 +104,8 @@
                 <i class="ri-table-line me-1 align-middle"></i> رکوردهای مصرفی
             </div>
             <span class="badge bg-light text-dark border">
-            مجموع رکوردها: {{ $consumptions->total() }}
-        </span>
+                مجموع رکوردها: {{ $consumptions->total() }}
+            </span>
         </div>
 
         <div class="card-body p-0">
@@ -107,7 +119,7 @@
                         <th class="text-center">دیماند مصرفی (kW)</th>
                         <th class="text-center">مجموع انرژی اکتیو (kWh)</th>
                         <th class="text-center">وضعیت فاکتور</th>
-                        <th class="text-center" style="width: 150px;">عملیات</th>
+                        <th class="text-center" style="width: 170px;">عملیات</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -156,7 +168,14 @@
                             </td>
 
                             <td class="text-center">
-                                <div class="d-inline-flex gap-2">
+                                <div class="d-inline-flex gap-1">
+                                    {{-- دکمه آنالیز و مغایرت‌گیری (همیشه فعال) --}}
+                                    <a href="{{ route('reports.bill', ['customer_id' => $consumption->customer_id, 'period_id' => $consumption->period_id]) }}"
+                                       class="btn btn-sm btn-analysis rounded-circle"
+                                       title="آنالیز صورتحساب و مغایرت‌گیری">
+                                        <i class="ri-scales-3-line"></i>
+                                    </a>
+
                                     @if(!$consumption->is_locked)
                                         <a href="{{ route('consumptions.edit', $consumption->id) }}" class="btn btn-sm btn-outline-info rounded-circle" title="ویرایش مقادیر">
                                             <i class="ri-edit-line"></i>
@@ -171,7 +190,7 @@
                                         </form>
                                     @else
                                         <button class="btn btn-sm btn-outline-secondary rounded-circle" title="رکورد قفل شده است" disabled>
-                                            <i class="ri-eye-line"></i>
+                                            <i class="ri-lock-fill"></i>
                                         </button>
                                     @endif
                                 </div>

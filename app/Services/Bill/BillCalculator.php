@@ -10,7 +10,8 @@ use App\ValueObjects\ConsumData;
 
 use App\ValueObjects\PurchaseData;
 use InvalidArgumentException;
-use App\DTO\Bill\PurchaseProfitResult;
+
+use Spatie\Browsershot\Browsershot;
 
 class BillCalculator
 {
@@ -26,7 +27,7 @@ class BillCalculator
     public $dontCutOffPurchase;
     public $energySavingCertificatePurchase;
 
-    public function __construct($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase , $energySavingCertificatePurchase)
+    public function __construct($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase, $energySavingCertificatePurchase)
     {
         $this->rate = $rate;
         $this->consum = $consum;
@@ -38,41 +39,45 @@ class BillCalculator
 
     }
 
+    public static function fromArray(array $data): self
+    {
+        self::validate($data);
+
+        $rateData = $data['rate']['rate'];
+        $rate = new Rate($rateData);
+
+
+        $consum = ConsumData::fromArray($data['consum']);
+
+        $borsPurchase = PurchaseData::fromArray($data['borsPurchase'], Purchase::TYPE_BOURSE);
+
+        $billateralPurchase = PurchaseData::fromArray($data['billateralPurchase'], Purchase::TYPE_BILATERAL);
+
+        $renewablePurchase = PurchaseData::fromArray($data['renewablePurchase'], Purchase::TYPE_GREEN_BOURSE);
+
+        $dontCutOffPurchase = PurchaseData::fromArray($data['dontCutOffPurchase'], Purchase::TYPE_DONT_CUTTOFF);
+        $energySavingCertificatePurchase = PurchaseData::fromArray($data['energySavingCertificatePurchase'], Purchase::TYPE_ENERGY_SAVING_CERTIFICATE);
+
+        return new self($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase, $energySavingCertificatePurchase);
+    }
+
+    private static function validate(array $data): void
+    {
+        $requiredKeys = ['rate', 'consum', 'borsPurchase', 'billateralPurchase', 'renewablePurchase', 'dontCutOffPurchase', 'energySavingCertificatePurchase'];
+
+        foreach ($requiredKeys as $key) {
+            if (!array_key_exists($key, $data)) {
+                throw new InvalidArgumentException("Bill data missing key: {$key}");
+            }
+        }
+    }
 
     public function totalPrice()
     {
 
-        return $this->niabat()->totalPrice()
-            + $this->difference()->totalPrice()
-            + $this->renewable()->totalPrice()
-            + $this->powerPlantFuel()->totalPrice()
-            + $this->reactive()->totalPrice()
-            + $this->abuse()->totalPrice()
-            + $this->abonman()
-            + $this->charge()->totalPrice()
-            - $this->purchases()->totalUnUsedPrice()
-            + $this->tax()->totalPrice()
-            +$this->consum->debt
-            +$this->consum->adjustment
-            ;
+        return $this->niabat()->totalPrice() + $this->difference()->totalPrice() + $this->renewable()->totalPrice() + $this->powerPlantFuel()->totalPrice() + $this->reactive()->totalPrice() + $this->abuse()->totalPrice() + $this->abonman() + $this->charge()->totalPrice() - $this->purchases()->totalUnUsedPrice() + $this->tax()->totalPrice() + $this->consum->debt + $this->consum->adjustment;
 
 
-    }
-
-    public function totalPriceWithoutDebtandAdjustment()
-    {
-        return $this->niabat()->totalPrice()
-            + $this->difference()->totalPrice()
-            + $this->renewable()->totalPrice()
-            + $this->powerPlantFuel()->totalPrice()
-            + $this->reactive()->totalPrice()
-            + $this->abuse()->totalPrice()
-            + $this->abonman()
-            + $this->charge()->totalPrice()
-            - $this->purchases()->totalUnUsedPrice()
-            + $this->tax()->totalPrice()
-         
-            ;
     }
 
     public function niabat()
@@ -85,7 +90,7 @@ class BillCalculator
 
     public function difference()
     {
-        $difference = new DifferenceCalculator($this->rate, $this->consum, $this->renewablePurchase, $this->dontCutOffPurchase ,$this->energySavingCertificatePurchase);
+        $difference = new DifferenceCalculator($this->rate, $this->consum, $this->renewablePurchase, $this->dontCutOffPurchase, $this->energySavingCertificatePurchase);
         return $difference;
 
     }
@@ -135,7 +140,7 @@ class BillCalculator
 
     public function purchases()
     {
-        $purchases = new Used($this->rate, $this->consum, $this->borsPurchase, $this->billateralPurchase, $this->renewablePurchase, $this->dontCutOffPurchase ,$this->energySavingCertificatePurchase);
+        $purchases = new Used($this->rate, $this->consum, $this->borsPurchase, $this->billateralPurchase, $this->renewablePurchase, $this->dontCutOffPurchase, $this->energySavingCertificatePurchase);
         return $purchases;
 
     }
@@ -148,9 +153,10 @@ class BillCalculator
         return $tax;
     }
 
-
-
-
+    public function totalPriceWithoutDebtandAdjustment()
+    {
+        return $this->niabat()->totalPrice() + $this->difference()->totalPrice() + $this->renewable()->totalPrice() + $this->powerPlantFuel()->totalPrice() + $this->reactive()->totalPrice() + $this->abuse()->totalPrice() + $this->abonman() + $this->charge()->totalPrice() - $this->purchases()->totalUnUsedPrice() + $this->tax()->totalPrice();
+    }
 
     public function consum()
     {
@@ -158,38 +164,6 @@ class BillCalculator
         $consum = new Consum($this->rate, $this->consum);
         return $consum;
 
-    }
-
-    public static function fromArray(array $data): self
-    {
-        self::validate($data);
-
-        $rateData = $data['rate']['rate'];
-        $rate = new Rate($rateData);
-
-
-        $consum = ConsumData::fromArray($data['consum']);
-
-        $borsPurchase = PurchaseData::fromArray($data['borsPurchase'], Purchase::TYPE_BOURSE);
-
-        $billateralPurchase = PurchaseData::fromArray($data['billateralPurchase'], Purchase::TYPE_BILATERAL);
-
-        $renewablePurchase = PurchaseData::fromArray($data['renewablePurchase'], Purchase::TYPE_GREEN_BOURSE);
-
-        $dontCutOffPurchase = PurchaseData::fromArray($data['dontCutOffPurchase'], Purchase::TYPE_DONT_CUTTOFF);
-        $energySavingCertificatePurchase = PurchaseData::fromArray($data['energySavingCertificatePurchase'], Purchase::TYPE_ENERGY_SAVING_CERTIFICATE);
-
-        return new self($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase , $energySavingCertificatePurchase);
-    }
-    private static function validate(array $data): void
-    {
-        $requiredKeys = ['rate', 'consum', 'borsPurchase', 'billateralPurchase', 'renewablePurchase', 'dontCutOffPurchase','energySavingCertificatePurchase'];
-
-        foreach ($requiredKeys as $key) {
-            if (!array_key_exists($key, $data)) {
-                throw new InvalidArgumentException("Bill data missing key: {$key}");
-            }
-        }
     }
 
 

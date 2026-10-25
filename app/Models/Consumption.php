@@ -7,9 +7,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Consumption extends Model
 {
-    use SoftDeletes; // فعال‌سازی حذف نرم (Soft Deletes)
+    use SoftDeletes;
 
-    // فیلدهایی که اجازه مقداردهی انبوه (Mass Assignment) را دارند
     protected $fillable = [
         'customer_id',
         'period_id',
@@ -24,55 +23,60 @@ class Consumption extends Model
         'debt',
         'adjustment',
         'adjustment_type',
+        'energy_bill_file',
+        'transit_bill_file',
+        'official_bill_data',
         'is_locked'
     ];
 
-    // تعیین نوع فیلدها برای تبدیل خودکار (Casting)
     protected $casts = [
-        'all_mid_use' => 'decimal:3',
-        'all_pik_use' => 'decimal:3',
-        'all_low_use' => 'decimal:3',
-        'all_friday_use' => 'decimal:3',
-        'reactive_use' => 'decimal:3',
-        'contract_power' => 'decimal:3',
-        'use_power' => 'decimal:3',
-        'debt' => 'decimal:0',
-        'adjustment' => 'decimal:0',
-        'adjustment_type' => 'boolean',
-        'is_locked' => 'boolean',
+        'all_mid_use'        => 'decimal:3',
+        'all_pik_use'        => 'decimal:3',
+        'all_low_use'        => 'decimal:3',
+        'all_friday_use'     => 'decimal:3',
+        'reactive_use'       => 'decimal:3',
+        'contract_power'     => 'decimal:3',
+        'use_power'          => 'decimal:3',
+        'debt'               => 'decimal:0',
+        'adjustment'         => 'decimal:0',
+        'adjustment_type'    => 'boolean',
+        'is_locked'          => 'boolean',
+        'official_bill_data' => 'array', // تبدیل خودکار جیسون به آرایه PHP
     ];
+
+    /* ---------------------------------------------------------
+     * متدهای کمکی برای دسترسی سریع به اقلام رسمی
+     * --------------------------------------------------------- */
+
+    public function getOfficialEnergyBillAttribute(): array
+    {
+        return $this->official_bill_data['energy_bill'] ?? [];
+    }
+
+    public function getOfficialTransitBillAttribute(): array
+    {
+        return $this->official_bill_data['transit_bill'] ?? [];
+    }
 
     /* ---------------------------------------------------------
      * روابط (Relationships)
      * --------------------------------------------------------- */
 
-    /**
-     * ارتباط با مشتری (کارخانه)
-     */
     public function customer()
     {
         return $this->belongsTo(Customer::class);
     }
 
-    /**
-     * ارتباط با دوره صورتحساب
-     */
     public function period()
     {
         return $this->belongsTo(Period::class);
     }
 
-    /**
-     * کاربری که این مصرف را ثبت کرده است
-     */
     public function user()
     {
         return $this->belongsTo(User::class);
     }
 
-    /**
-     * خریدهای خارج از شبکه مرتبط با این مصرف
-     */
     public function purchases()
     {
         return $this->hasMany(Purchase::class);

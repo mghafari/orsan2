@@ -1,298 +1,305 @@
 @extends('layouts.master')
 
-@section('title', isset($customer) ? 'تحلیل صورتحساب - ' . $customer->name : 'تحلیل و گزارش صورتحساب')
-
-@push('styles')
-    <style>
-        :root {
-            --primary-green: #1a4d2e;
-            --primary-green-dark: #133a22;
-            --primary-brown: #8b5a2b;
-            --primary-brown-dark: #6e4420;
-            --bg-light-gray: #f8fafc;
-        }
-
-        .text-custom-green { color: var(--primary-green) !important; }
-        .text-custom-brown { color: var(--primary-brown) !important; }
-        .bg-custom-green { background-color: var(--primary-green) !important; color: #fff !important; }
-        .bg-custom-brown { background-color: var(--primary-brown) !important; color: #fff !important; }
-
-        .btn-custom-green {
-            background-color: var(--primary-green);
-            color: #fff;
-            border: none;
-            transition: all 0.25s ease;
-        }
-        .btn-custom-green:hover {
-            background-color: var(--primary-green-dark);
-            color: #fff;
-            box-shadow: 0 4px 12px rgba(26, 77, 46, 0.25);
-        }
-
-        .bill-header-card {
-            background: linear-gradient(135deg, var(--primary-green) 0%, #173d27 60%, var(--primary-brown) 100%);
-            border-radius: 1rem;
-            color: white;
-            box-shadow: 0 8px 24px rgba(26, 77, 46, 0.18);
-        }
-
-        .kpi-card {
-            background: #ffffff;
-            border-radius: 0.85rem;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-            transition: all 0.25s ease;
-        }
-        .kpi-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 6px 18px rgba(26, 77, 46, 0.12);
-            border-color: #cbd5e1;
-        }
-
-        .section-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 2px solid #e2e8f0;
-            padding-bottom: 0.75rem;
-            margin-bottom: 1.25rem;
-        }
-        .section-header h5 {
-            color: var(--primary-brown);
-            font-weight: 700;
-            margin: 0;
-            font-size: 1.1rem;
-        }
-
-        .table-custom-header th {
-            background-color: #f1f5f9 !important;
-            color: #334155;
-            font-weight: 700;
-            text-align: center;
-            vertical-align: middle;
-            font-size: 0.875rem;
-            border-bottom: 2px solid #cbd5e1;
-        }
-        .table-custom-body td {
-            text-align: center;
-            vertical-align: middle;
-            font-size: 0.9rem;
-        }
-
-        .badge-subtle-success { background-color: #e6f4ea; color: #137333; }
-        .badge-subtle-danger { background-color: #fce8e6; color: #c5221f; }
-        .badge-subtle-warning { background-color: #fef7e0; color: #b06000; }
-    </style>
-@endpush
+@php
+    $selectedCustomerId = request('customer_id',$customer->id ?? null);
+    $selectedPeriodId   = request('period_id',$period->id ?? null);
+@endphp
 
 @section('content')
-    <div class="container-fluid px-3 px-md-4 py-3">
+    <div class="container-fluid py-4" dir="rtl">
 
-        @if(session('error'))
-            <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0 d-flex align-items-center" role="alert">
-                <i class="ri-error-warning-fill fs-20 me-2"></i>
-                <div>{{ session('error') }}</div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        {{-- ۱. نوار فیلتر و ابزارها --}}
+        <div class="card custom-card border-0 shadow-sm mb-4">
+            <div class="card-body p-3">
+                <form method="GET" action="{{ url()->current() }}" class="row g-2 align-items-center">
+                    <div class="col-md-4 col-12">
+                        <label class="form-label fs-12 text-muted mb-1">انتخاب مشترک:</label>
+                        <select name="customer_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">-- انتخاب کنید --</option>
+                            @foreach($customers as $c)
+                                <option value="{{ $c->id }}" {{ $selectedCustomerId ==$c->id ? 'selected' : '' }}>
+                                    {{ $c->name }} (شناسه: {{ $c->code ?? $c->id }})
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-md-4 col-12">
+                        <label class="form-label fs-12 text-muted mb-1">دوره صورتحساب:</label>
+                        <select name="period_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">-- انتخاب کنید --</option>
+                            @foreach($periods as $p)
+                                <option value="{{ $p->id }}" {{ $selectedPeriodId ==$p->id ? 'selected' : '' }}>
+                                    {{ $p->title ?? ($p->year . ' / ' .$p->month) }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-md-4 col-12 text-md-end text-start mt-md-4 mt-2">
+                        @if(isset($bill) &&$bill)
+                            <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="window.print()">
+                                <i class="ri-printer-line align-middle me-1"></i> چاپ گزارش
+                            </button>
+                        @endif
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        @if(isset($error) &&$error)
+            <div class="alert alert-danger border-0 shadow-sm mb-4">
+                <i class="ri-error-warning-line me-2 align-middle"></i> {{ $error }}
             </div>
         @endif
 
-        @if(isset($error))
-            <div class="alert alert-warning shadow-sm border-0 d-flex align-items-center mb-4" role="alert">
-                <i class="ri-alert-line fs-20 me-2"></i>
-                <div>{{ $error }}</div>
-            </div>
-        @endif
+        @if(isset($bill) &&$bill)
+            @php
+                $grandTotalCost =$bill->totalPrice() + $profit->totalCost();$totalProfitVal = $profit->totalProfit();$profitPercent  = $profit->totalBenefitPercent();$effectiveRate  = $costPerKw->cost();$hasRenewable   = ($bill->purchases &&$bill->purchases->renewable()->total() > 0);
 
-        {{-- ماژول انتخاب مشترک و دوره --}}
-        @include('report.bill.selectCustomerPeriod')
+                // داده‌های سناریوی مالی (با بورس در برابر بدون بورس)
+                $costWithoutPurchases = $grandTotalCost + max(0,$totalProfitVal);
+            @endphp
 
-        @if(isset($bill) && isset($customer) && isset($period))
-
-            {{-- ۱. نوار اطلاعات هدر و کلیدهای عملیاتی --}}
-            <div class="bill-header-card p-4 mb-4">
-                <div class="row align-items-center gy-3">
-                    <div class="col-lg-7 col-md-12">
-                        <div class="d-flex align-items-center flex-wrap gap-4">
+            {{-- ۲. کارت‌های خلاصه مدیریتی (KPIs) --}}
+            <div class="row g-3 mb-4">
+                <div class="col-xl-4 col-md-6 col-12">
+                    <div class="card custom-card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                        <div class="card-body p-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <span class="fs-12 text-light opacity-75 d-block">مشترک صنعتی:</span>
-                                <h3 class="fs-20 fw-bold mb-0 text-white">
-                                    <i class="ri-building-line align-middle text-warning me-1"></i>
-                                    {{ $customer->name }}
-                                </h3>
+                                <span class="text-muted fs-12 fw-medium d-block mb-1">کل هزینه سبد انرژی (قبض + بورس + ترانزیت)</span>
+                                <h4 class="fw-bold font-monospace text-dark mb-0 fs-20">
+                                    {{ number_format($grandTotalCost) }} <span class="fs-12 fw-normal text-muted">ریال</span>
+                                </h4>
                             </div>
-                            <div class="border-start border-light border-opacity-25 ps-4">
-                                <span class="fs-12 text-light opacity-75 d-block">دوره صورتحساب:</span>
-                                <span class="fs-16 fw-bold text-light">
-                                    <i class="ri-calendar-check-line align-middle me-1"></i>
-                                    {{ $period->month_name ?? \App\Models\PeriodType::MONTH_TITLE[$period->month] ?? $period->month }} {{ $period->year }}
+                            <div class="avatar avatar-md bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                <i class="ri-wallet-3-line fs-20"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-4 col-md-6 col-12">
+                    <div class="card custom-card border-0 shadow-sm h-100 border-start border-4 {{ $totalProfitVal >= 0 ? 'border-success' : 'border-danger' }}">
+                        <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                            <div>
+                                <span class="text-muted fs-12 fw-medium d-block mb-1">سود خالص معاملات بورس و دوجانبه</span>
+                                <h4 class="fw-bold font-monospace {{ $totalProfitVal >= 0 ? 'text-success' : 'text-danger' }} mb-0 fs-20">
+                                    {{ $totalProfitVal > 0 ? '+' : '' }}{{ number_format($totalProfitVal) }}
+                                    <span class="badge {{ $totalProfitVal >= 0 ? 'bg-success' : 'bg-danger' }} fs-11 ms-2 font-monospace">
+                                    {{ $profitPercent > 0 ? '+' : '' }}{{$profitPercent }}%
                                 </span>
+                                </h4>
                             </div>
-                            <div class="border-start border-light border-opacity-25 ps-4">
-                                <span class="fs-12 text-light opacity-75 d-block">قدرت قراردادی / دیماند:</span>
-                                <span class="fs-15 font-monospace fw-bold text-white">
-                                    {{ number_format($consumption->contract_power ?? 0) }} /
-                                    <span class="text-warning">{{ number_format($consumption->use_power ?? 0) }} kW</span>
-                                </span>
+                            <div class="avatar avatar-md {{ $totalProfitVal >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                <i class="ri-funds-line fs-20"></i>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <div class="col-lg-5 col-md-12 text-lg-end">
-                        <div class="d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
-                            @if(isset($consumption))
-                                <a href="{{ route('consumptions.edit', $consumption->id) }}" class="btn btn-sm btn-outline-light px-3 shadow-sm">
-                                    <i class="ri-edit-line align-middle me-1"></i> ویرایش مصرف
-                                </a>
-                            @endif
-
-                            <a href="{{ route('reports.bill.pdf', ['customer_id' => $customer->id, 'period_id' => $period->id]) }}"
-                               target="_blank"
-                               class="btn btn-sm btn-warning text-dark fw-bold px-3 shadow-sm">
-                                <i class="ri-file-pdf-2-line align-middle me-1"></i> دریافت نسخه PDF
-                            </a>
+                <div class="col-xl-4 col-md-12 col-12">
+                    <div class="card custom-card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                        <div class="card-body p-3 d-flex align-items-center justify-content-between">
+                            <div>
+                                <span class="text-muted fs-12 fw-medium d-block mb-1">بهای تمام‌شده موثر هر کیلووات‌ساعت</span>
+                                <h4 class="fw-bold font-monospace text-dark mb-0 fs-20">
+                                    {{ number_format($effectiveRate, 1) }} <span class="fs-12 fw-normal text-muted">ریال / kWh</span>
+                                </h4>
+                            </div>
+                            <div class="avatar avatar-md bg-warning-subtle text-warning rounded-circle d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                <i class="ri-scales-3-line fs-20"></i>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {{-- ۲. کارت‌های شاخص کلیدی مالی و انرژی (KPI Highlights) --}}
-            <div class="row g-3 mb-4">
-                <div class="col-xl-3 col-sm-6">
-                    <div class="kpi-card p-3">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="text-muted fs-13 fw-medium">مبلغ کل قابل پرداخت</span>
-                            <div class="avatar avatar-sm bg-custom-green rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                <i class="ri-bank-card-line fs-18"></i>
-                            </div>
+            {{-- ۳. تب‌های ناوبری چهارگانه --}}
+            <div class="card custom-card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white border-bottom p-2">
+                    <ul class="nav nav-pills nav-fill gap-2" id="billTab" role="tablist">
+                        {{-- تب ۱: مصارف --}}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active py-2 fs-13 fw-semibold" id="tab-consumption-btn" data-bs-toggle="tab" data-bs-target="#tab-consumption" type="button" role="tab">
+                                <i class="ri-flashlight-line me-1 align-middle"></i> ۱. مصارف انرژی (اکتیو و راکتیو)
+                            </button>
+                        </li>
+
+                        {{-- تب ۲: پایش دیماند و ضریب بار (جدید) --}}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-2 fs-13 fw-semibold" id="tab-loadfactor-btn" data-bs-toggle="tab" data-bs-target="#tab-loadfactor" type="button" role="tab">
+                                <i class="ri-dashboard-line me-1 align-middle"></i> ۲. پایش دیماند و ضریب بار
+                            </button>
+                        </li>
+
+                        {{-- تب ۳: ریز هزینه‌ها --}}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-2 fs-13 fw-semibold" id="tab-bill-costs-btn" data-bs-toggle="tab" data-bs-target="#tab-bill-costs" type="button" role="tab">
+                                <i class="ri-file-list-3-line me-1 align-middle"></i> ۳. ریز هزینه‌های صورتحساب
+                            </button>
+                        </li>
+
+                        {{-- تب ۴: معاملات بورس --}}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-2 fs-13 fw-semibold" id="tab-market-purchases-btn" data-bs-toggle="tab" data-bs-target="#tab-market-purchases" type="button" role="tab">
+                                <i class="ri-exchange-line me-1 align-middle"></i> ۴. معاملات بورس و دوجانبه
+                                <span class="badge bg-success-subtle text-success fs-10 ms-1">+ تجدیدپذیر</span>
+                            </button>
+                        </li>
+
+                        {{-- تب ۵: آنالیز بهای تمام‌شده --}}
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-2 fs-13 fw-semibold" id="tab-cost-analysis-btn" data-bs-toggle="tab" data-bs-target="#tab-cost-analysis" type="button" role="tab">
+                                <i class="ri-pie-chart-2-line me-1 align-middle"></i> ۵. آنالیز بهای تمام‌شده
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            {{-- ۴. محتوای تب‌ها --}}
+            <div class="tab-content" id="billTabContent">
+
+                {{-- تب ۱: مصارف (شامل مصارف اکتیو، راکتیو و توزیع زمانی مصرف) --}}
+                <div class="tab-pane fade show active" id="tab-consumption" role="tabpanel">
+                    @include('report.bill.tabConsumption', [
+                        'bill'   => $bill,
+                        'change' => $change,
+                        'rows'   => $rows
+                    ])
+                </div>
+                {{-- تب ۲: دیماند و ضریب بار --}}
+                <div class="tab-pane fade" id="tab-loadfactor" role="tabpanel">
+                    @include('report.bill.tabLoadFactor', ['bill' => $bill])
+                </div>
+
+                {{-- تب ۳: ریز هزینه‌های صورتحساب و ترانزیت --}}
+                <div class="tab-pane fade" id="tab-bill-costs" role="tabpanel">
+                    @include('report.bill.tabBillCosts', ['bill' => $bill])
+                </div>
+
+                {{-- تب ۳: معاملات بورس و دوجانبه --}}
+                <div class="tab-pane fade" id="tab-market-purchases" role="tabpanel">
+                    <div class="mb-4">
+                        @include('report.bill.bilateralTable', ['bill' => $bill, 'rows' =>$rows])
+                    </div>
+
+                    @if($hasRenewable)
+                        <div class="mb-4">
+                            @include('report.bill.renewableTable', ['bill' => $bill, 'rows' =>$rows])
                         </div>
-                        <h4 class="fw-bold font-monospace text-custom-green mb-1 fs-20">
-                            {{ number_format($bill->totalPrice()) }} <span class="fs-12 fw-normal text-muted">ریال</span>
-                        </h4>
-                        <div class="fs-12 text-muted">
-                            صورتحساب دوره: <span class="fw-bold">{{ number_format($bill->currentPeriodTotal()) }}</span>
-                        </div>
+                    @endif
+
+                    <div class="mb-4">
+                        @include('report.bill.benefitPurchase', ['profit' => $profit])
                     </div>
                 </div>
 
-                <div class="col-xl-3 col-sm-6">
-                    <div class="kpi-card p-3">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="text-muted fs-13 fw-medium">کل انرژی مصرفی</span>
-                            <div class="avatar avatar-sm bg-custom-brown rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                <i class="ri-flashlight-line fs-18"></i>
-                            </div>
-                        </div>
-                        @php
-                            $totalKwh = ($consumption->all_mid_use ?? 0) + ($consumption->all_pik_use ?? 0) + ($consumption->all_low_use ?? 0) + ($consumption->all_friday_use ?? 0);
-                        @endphp
-                        <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
-                            {{ number_format($totalKwh) }} <span class="fs-12 fw-normal text-muted">kWh</span>
-                        </h4>
-                        <div class="fs-12">
-                            @if(isset($change))
-                                تغییر نسبت به دوره قبل:
-                                <span class="fw-bold font-monospace {{ $change >= 0 ? 'text-danger' : 'text-success' }}" dir="ltr">
-                                    {{ $change > 0 ? '+' : '' }}{{ $change }}%
-                                </span>
-                            @else
-                                <span class="text-muted">بدون سابقه قبلی</span>
-                            @endif
-                        </div>
-                    </div>
+                {{-- تب ۴: آنالیز بهای تمام‌شده --}}
+                <div class="tab-pane fade" id="tab-cost-analysis" role="tabpanel">
+                    @include('report.bill.costPerKw', ['costPerKw' => $costPerKw, 'profit' =>$profit])
                 </div>
 
-                <div class="col-xl-3 col-sm-6">
-                    <div class="kpi-card p-3">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="text-muted fs-13 fw-medium">بهای تمام‌شده هر کیلووات</span>
-                            <div class="avatar avatar-sm bg-info text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                <i class="ri-scales-3-line fs-18"></i>
-                            </div>
-                        </div>
-                        <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
-                            {{ isset($costPerKw) && method_exists($costPerKw, 'calculate') ? number_format($costPerKw->calculate(), 1) : number_format($totalKwh > 0 ? ($bill->currentPeriodTotal() / $totalKwh) : 0, 1) }}
-                            <span class="fs-12 fw-normal text-muted">ریال/kWh</span>
-                        </h4>
-                        <div class="fs-12 text-muted">
-                            ضریب بدی مصرف (PF): <span class="fw-bold font-monospace">{{ $bill->details['power_factor'] ?? '-' }}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xl-3 col-sm-6">
-                    <div class="kpi-card p-3">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="text-muted fs-13 fw-medium">سود حاصل از خریدها</span>
-                            <div class="avatar avatar-sm bg-success text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-                                <i class="ri-line-chart-line fs-18"></i>
-                            </div>
-                        </div>
-                        @php
-                            $totalProfit = isset($profit) && method_exists($profit, 'totalProfit') ? $profit->totalProfit() : 0;
-                        @endphp
-                        <h4 class="fw-bold font-monospace text-success mb-1 fs-20">
-                            {{ number_format($totalProfit) }} <span class="fs-12 fw-normal text-muted">ریال</span>
-                        </h4>
-                        <div class="fs-12 text-muted">
-                            صرفه‌جویی با بورس و دوجانبه
-                        </div>
-                    </div>
-                </div>
             </div>
-
-            {{-- ۳. جدول مقادیر کنتور و مصارف چهارگانه دوره --}}
-            @include('report.bill.consum', ['bill' => $bill, 'change' => $change, 'rows' => $rows])
-
-            {{-- ۴. تحلیل خریدهای بورس و قراردادهای دوجانبه --}}
-            <div class="row g-3 mb-4">
-                <div class="col-xl-12 col-12">
-                    @include('report.bill.bilateralTable', ['bill' => $bill, 'rows' => $rows])
-                </div>
-                <div class="col-xl-12 col-12">
-                    @include('report.bill.renewableTable', ['bill' => $bill, 'rows' => $rows])
-                </div>
-            </div>
-
-            {{-- ۵. مابه‌التفاوت اجرای مقررات و تأمین انرژی (نیابت) --}}
-            <div class="row g-3 mb-4">
-                <div class="col-xl-6 col-12">
-                    @include('report.bill.differenceTable', ['bill' => $bill, 'rows' => $rows])
-                </div>
-                <div class="col-xl-6 col-12">
-                    @include('report.bill.niabatTable', ['bill' => $bill, 'rows' => $rows])
-                </div>
-            </div>
-
-            {{-- ۶. جدول و کارت‌های هزینه‌های جانبی شبکه و توان راکتیو --}}
-            <div class="row g-3 mb-4">
-                <div class="col-lg-4 col-md-6 col-12">
-                    @include('report.bill.totalCostCard', ['bill' => $bill])
-                </div>
-                <div class="col-lg-4 col-md-6 col-12">
-                    @include('report.bill.transitCard', ['bill' => $bill])
-                </div>
-                <div class="col-lg-4 col-md-12 col-12">
-                    @include('report.bill.reactiveCard', ['bill' => $bill])
-                </div>
-            </div>
-
-            {{-- ۷. تحلیل سودآوری سبد خرید و بهای تمام‌شده واحد انرژی --}}
-            <div class="row g-3 mb-4">
-                <div class="col-xl-12 col-12">
-                    @include('report.bill.benefitPurchase', ['bill' => $bill])
-                </div>
-                <div class="col-xl-12 col-12">
-                    @include('report.bill.costPerKw', ['bill' => $bill])
-                </div>
-            </div>
-
         @endif
     </div>
-@endsection
 
-@if(isset($bill))
-    @push('scripts')
-        {{-- رسم نمودار سهم بازه‌های مصرف یا وضعیت خریدها --}}
-        @include('charts.piechartConsum')
-    @endpush
-@endif
+    {{-- اسکریپت رندر نمودار سناریوی مالی تب ۲ --}}
+    @if(isset($bill) &&$bill)
+        <script>
+            document.addEventListener("DOMContentLoaded", function () {
+                if (typeof ApexCharts === 'undefined') return;
+
+                const scenarioEl = document.querySelector("#chart-scenario-compare");
+                if (scenarioEl) {
+                    const scenarioOptions = {
+                        series: [{
+                            name: 'مبلغ پرداختی (ریال)',
+                            data: [{{ (float) $grandTotalCost }}, {{ (float)$costWithoutPurchases }}]
+                        }],
+                        chart: {
+                            type: 'bar',
+                            height: 260,
+                            fontFamily: 'inherit',
+                            toolbar: { show: false }
+                        },
+                        plotOptions: {
+                            bar: {
+                                distributed: true,
+                                borderRadius: 6,
+                                columnWidth: '40%',
+                                dataLabels: { position: 'top' }
+                            }
+                        },
+                        colors: ['#1a4d2e', '#c5221f'],
+                        xaxis: {
+                            categories: ['سناریوی فعلی (با خرید بورس و دوجانبه)', 'سناریوی بدون خرید (۱۰۰٪ تعرفه شبکه)'],
+                            labels: { style: { fontSize: '12px', fontWeight: 600 } }
+                        },
+                        yaxis: {
+                            labels: {
+                                formatter: function (val) {
+                                    return (val / 1000000).toLocaleString('fa-IR') + ' م.ر';
+                                }
+                            }
+                        },
+                        dataLabels: {
+                            enabled: true,
+                            formatter: function (val) {
+                                return Number(val).toLocaleString('fa-IR') + ' ریال';
+                            },
+                            offsetY: -20,
+                            style: { fontSize: '11px', colors: ["#304758"] }
+                        },
+                        legend: { show: false },
+                        tooltip: {
+                            y: {
+                                formatter: function (val) {
+                                    return Number(val).toLocaleString('fa-IR') + ' ریال';
+                                }
+                            }
+                        }
+                    };
+                    const scenarioChart = new ApexCharts(scenarioEl, scenarioOptions);
+                    scenarioChart.render();
+                }
+            });
+        </script>
+
+
+    {{-- فراخوانی نمودارهای مصرف و هزینه --}}
+    @if(view()->exists('charts.piechartConsum'))
+        @include('charts.piechartConsum', ['bill' => $bill, 'rows' =>$rows])
+    @endif
+
+    @if(view()->exists('charts.piechartCost'))
+        @include('charts.piechartCost', ['costPerKw' => $costPerKw])
+    @endif
+
+    {{-- اسکریپت همگام‌سازی تب‌ها و بازترسیم خودکار ApexCharts --}}
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const hash = window.location.hash;
+            if (hash) {
+                const targetButton = document.querySelector(`button[data-bs-target="${hash}"]`);
+                if (targetButton) {
+                    const tabInstance = new bootstrap.Tab(targetButton);
+                    tabInstance.show();
+                }
+            }
+
+            const tabButtons = document.querySelectorAll('button[data-bs-toggle="tab"]');
+            tabButtons.forEach(button => {
+                button.addEventListener('shown.bs.tab', function (e) {
+                    const targetHash = e.target.getAttribute('data-bs-target');
+                    history.replaceState(null, null, targetHash);
+
+                    // با فعال شدن تب پنهان، ابعاد چارت‌ها مجدداً محاسبه و ترسیم می‌شود
+                    window.dispatchEvent(new Event('resize'));
+                });
+            });
+        });
+    </script>
+    @endif
+@endsection

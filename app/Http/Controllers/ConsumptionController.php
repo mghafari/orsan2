@@ -75,10 +75,10 @@ class ConsumptionController extends Controller
      */
     public function store(Request $request)
     {
-        $this->sanitizeCommas($request); // پاک‌سازی کاماهای اعداد قبل از اعتبارسنجی
+        $this->sanitizeCommas($request);
         $validated = $this->validateConsumption($request);
 
-        // جلوگیری از ثبت فاکتور تکراری برای یک مشترک در یک ماه مشخص
+        // جلوگیری از ثبت تکراری
         $exists = Consumption::where('customer_id', $validated['customer_id'])
             ->where('period_id', $validated['period_id'])
             ->exists();
@@ -92,10 +92,37 @@ class ConsumptionController extends Controller
         try {
             DB::beginTransaction();
 
-            // ذخیره داده‌های مصرف
+            // ۱. جابجایی و ذخیره فایل‌های صورتحساب (انرژی و ترانزیت)
+            $folderPath = "bills/{$validated['customer_id']}/{$validated['period_id']}";
+
+            if ($request->filled('temp_energy_bill_file') && \Storage::exists($request->temp_energy_bill_file)) {
+                $ext = pathinfo($request->temp_energy_bill_file, PATHINFO_EXTENSION);
+                $finalName = "energy_bill_{$validated['customer_id']}_{$validated['period_id']}.{$ext}";
+                \Storage::move($request->temp_energy_bill_file, "{$folderPath}/{$finalName}");
+                $validated['energy_bill_file'] = "{$folderPath}/{$finalName}";
+            }
+
+            if ($request->filled('temp_transit_bill_file') && \Storage::exists($request->temp_transit_bill_file)) {
+                $ext = pathinfo($request->temp_transit_bill_file, PATHINFO_EXTENSION);
+                $finalName = "transit_bill_{$validated['customer_id']}_{$validated['period_id']}.{$ext}";
+                \Storage::move($request->temp_transit_bill_file, "{$folderPath}/{$finalName}");
+                $validated['transit_bill_file'] = "{$folderPath}/{$finalName}";
+            }
+
+            // ۲. آماده‌سازی آرایه JSON اقلام مالی رسمی
+            $officialData = [];
+            if ($request->filled('official_energy_data')) {
+                $officialData['energy_bill'] = json_decode($request->official_energy_data, true) ?? [];
+            }
+            if ($request->filled('official_transit_data')) {
+                $officialData['transit_bill'] = json_decode($request->official_transit_data, true) ?? [];
+            }
+            $validated['official_bill_data'] = !empty($officialData) ? $officialData : null;
+
+            // ۳. ذخیره رکورد مصرف
             $consumption = Consumption::create($validated);
 
-            // ذخیره ردیف‌های خریدهای خارج از شبکه
+            // ۴. ذخیره ردیف‌های خرید
             if (!empty($validated['purchases'])) {
                 foreach ($validated['purchases'] as $purchaseData) {
                     $consumption->purchases()->create($purchaseData);
@@ -103,13 +130,11 @@ class ConsumptionController extends Controller
             }
 
             DB::commit();
-            return redirect()->route('consumptions.index')->with('success', 'اطلاعات مصرف و خرید با موفقیت ثبت شد.');
+            return redirect()->route('consumptions.index')->with('success', 'اطلاعات مصرف، خریدها و اسناد صورتحساب با موفقیت ثبت شدند.');
 
         } catch (\Exception $e) {
             DB::rollBack();
-            // پیشنهاد: در محیط Development می‌توانید پیام خطای لاراول را چاپ کنید تا راحت‌تر دیباگ شود:
-            // return back()->withInput()->with('error', 'خطا در ثبت اطلاعات دیتابیس: ' . $e->getMessage());
-            return back()->withInput()->with('error', 'خطا در ثبت اطلاعات دیتابیس. لطفا مجدداً تلاش کنید.');
+            return back()->withInput()->with('error', 'خطا در ثبت اطلاعات: ' . $e->getMessage());
         }
     }
 
@@ -285,18 +310,28 @@ class ConsumptionController extends Controller
 
 
 
+    /**
+     * اکسترکت هوشمند صورتحساب انرژی یا ترانزیت
+     */
     public function extractBill(Request $request, BillExtractorManager $manager)
     {
         $request->validate([
-            'bill_file' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
-            'provider'  => 'nullable|string' // امکان انتخاب درایور از فرانت‌اند در صورت نیاز
+            'bill_file'      => 'required|file|mimes:pdf,jpg,jpeg,png|max:15360',
+            'rendered_image' => 'nullable|file|mimes:png,jpg,jpeg|max:15360',
+            'bill_type'      => 'nullable|in:energy,transit',
+            'provider'       => 'nullable|string'
         ]);
 
-        // استفاده از درایور مشخص‌شده یا درایور پیش‌فرض
-        $driver = $request->input('provider');
+        $billType  = $request->input('bill_type', 'energy');
+        $driver    = $request->input('provider');
         $extractor = $driver ? $manager->driver($driver) : $manager->driver();
 
-        $result = $extractor->extract($request->file('bill_file'));
+        // اگر کلاینت صفحه اول PDF را به عکس تبدیل کرده باشد، تصویر به AI ارسال می‌شود
+        $fileForAi = $request->hasFile('rendered_image')
+            ? $request->file('rendered_image')
+            : $request->file('bill_file');
+
+        $result = $extractor->extract($fileForAi, $billType);
 
         if (!$result['success']) {
             return response()->json([
@@ -305,6 +340,14 @@ class ConsumptionController extends Controller
             ], 422);
         }
 
+        // ذخیره فایل اصلی آپلودشده (PDF) در پوشه موقت جهت بایگانی نهایی
+        $tempPath = $request->file('bill_file')->store('temp_bills');
+        $result['temp_file_path'] = $tempPath;
+        $result['bill_type']      = $billType;
+
         return response()->json($result);
     }
+
+
+
 }
