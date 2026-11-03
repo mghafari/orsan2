@@ -11,19 +11,22 @@ class OfficialBill extends Model
 {
     use HasFactory;
 
+    protected $table = 'official_bills';
+
     protected $fillable = [
         'consumption_id',
+        'bill_type',
         'customer_id',
         'period_id',
         'bill_serial',
-        'file_path',
         'total_amount',
+        'file_path',
         'raw_ai_payload',
     ];
 
     protected $casts = [
-        'total_amount' => 'decimal:0',
         'raw_ai_payload' => 'array',
+        'total_amount'   => 'float',
     ];
 
     public function consumption(): BelongsTo
@@ -43,6 +46,6 @@ class OfficialBill extends Model
 
     public function items(): HasMany
     {
-        return $this->hasMany(OfficialBillItem::class);
+        return $this->hasMany(OfficialBillItem::class, 'official_bill_id');
     }
 }

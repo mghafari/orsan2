@@ -6,6 +6,10 @@
 </script>
 
 <script>
+    // متغیرهای ذخیره‌سازی داده‌های رسمی به صورت سراسری
+    window.officialEnergyPayload = {};
+    window.officialTransitPayload = {};
+
     // ۱. توابع عمومی تبدیل ارقام و فرمت‌بندی ۳ رقم ۳ رقم
     function faToEn(str) {
         if (str === null || str === undefined) return '';
@@ -26,7 +30,7 @@
     function addCommas(nStr) {
         if (nStr === null || nStr === undefined || nStr === '') return '';
         let str = faToEn(nStr).trim();
-        let isNegative = str.startsWith('-');
+        let isNegative = str.startsWith('-') || str.startsWith('−') || (str.startsWith('(') && str.endsWith(')'));
         let clean = str.replace(/[^0-9.]/g, '');
         if (!clean) return '0';
         let parts = clean.split('.');
@@ -35,19 +39,31 @@
     }
 
     $(document).ready(function () {
-        const purchaseOptions = @json(\App\Models\Purchase::TYPE_TITLE);
+        const purchaseOptions = @json(defined('\App\Models\Purchase::TYPE_TITLE') ? \App\Models\Purchase::TYPE_TITLE : null) || {
+            1: 'خرید دوجانبه',
+                2: 'خرید از بورس انرژی',
+                3: 'خرید سبز (ماده ۱۶)',
+                4: 'تولید نیروگاه تجدیدپذیر',
+                5: 'قطع‌نشو',
+                6: 'گواهی صرفه‌جویی'
+        };
+
         let currentPeriodHours = { mid: 0, peak: 0, low: 0, friday: 0, total: 0 };
         let currentPeriodFlags = { has_peak: 1, has_friday: 1 };
-        const $container =$('#purchase-container');
+        const $container = $('#purchase-container');
 
-        $('.select2').select2({ placeholder: "جستجوی مشترک...", width: '100%', dir: "rtl" });
+        if ($.fn.select2) {
+            $('.select2').select2({ placeholder: "جستجوی مشترک...", width: '100%', dir: "rtl" });
+        }
 
         // پر کردن قدرت قراردادی هنگام انتخاب مشترک
         $('#customer_id').on('change', function() {
             const selectedOption = $(this).find('option:selected');
             if (selectedOption.val()) {
                 const contractPower = selectedOption.data('contract-power');
-                $('#contract_power').val(addCommas(contractPower));
+                if (contractPower !== undefined) {
+                    $('#contract_power').val(addCommas(contractPower));
+                }
             } else {
                 $('#contract_power').val('');
             }
@@ -55,8 +71,9 @@
 
         // فرمت ۳ رقم ۳ رقم لحظه‌ای
         $(document).on('input', '.number-format', function() {
-            let isNeg = $(this).val().trim().startsWith('-');
-            let raw = $(this).val().replace(/[^0-9.]/g, '');
+            let val = $(this).val();
+            let isNeg = val.trim().startsWith('-') || val.trim().startsWith('−');
+            let raw = val.replace(/[^0-9.]/g, '');
             let dotCount = (raw.match(/\./g) || []).length;
             if (dotCount > 1) raw = raw.replace(/\.+$/, '');
             let res = raw !== '' ? addCommas(raw) : '';
@@ -85,11 +102,15 @@
                             currentPeriodFlags = res.flags || currentPeriodFlags;
 
                             if (currentPeriodFlags.has_peak == 0) {
-                                $('.purchase-peak-container').slideUp().find('input').prop('required', false).val(0); } else {$('.purchase-peak-container').slideDown().find('input').prop('required', true);
+                                $('.purchase-peak-container').slideUp().find('input').prop('required', false).val(0);
+                            } else {
+                                $('.purchase-peak-container').slideDown().find('input').prop('required', true);
                             }
 
                             if (currentPeriodFlags.has_friday == 0) {
-                                $('.friday-container').slideUp().find('input').prop('required', false).val(0); } else {$('.friday-container').slideDown().find('input').prop('required', true);
+                                $('.friday-container').slideUp().find('input').prop('required', false).val(0);
+                            } else {
+                                $('.friday-container').slideDown().find('input').prop('required', true);
                             }
 
                             calculateTotalActiveEnergy();
@@ -132,7 +153,7 @@
 
         // تبدیل خودکار kW پایه به kWh بازه‌ها
         $(document).on('input', '.purchase-power-kw', function() {
-            let $row =$(this).closest('.purchase-item');
+            let $row = $(this).closest('.purchase-item');
             let kw = parseFloat(removeCommas($(this).val())) || 0;
 
             let midH  = currentPeriodHours.mid || 0;
@@ -148,7 +169,7 @@
 
         // تبدیل معکوس kWh به kW پایه
         $(document).on('input', '.kwh-input', function() {
-            let $row =$(this).closest('.purchase-item');
+            let $row = $(this).closest('.purchase-item');
             let periodType = $(this).data('period');
             let kwh = parseFloat(removeCommas($(this).val())) || 0;
             let h = currentPeriodHours[periodType] || 0;
@@ -162,8 +183,10 @@
         // مدیریت ایندکس‌های ردیف‌های خرید
         function reindexPurchases() {
             $container.find('.purchase-item').each(function (newIdx) {
-                $(this).attr('data-index', newIdx);$(this).find('[data-field]').each(function () {
-                    const field = $(this).data('field');$(this).attr('name', `purchases[${newIdx}][${field}]`);
+                $(this).attr('data-index', newIdx);
+                $(this).find('[data-field]').each(function () {
+                    const field = $(this).data('field');
+                    $(this).attr('name', `purchases[${newIdx}][${field}]`);
                 });
             });
         }
@@ -241,16 +264,21 @@
         });
 
         $(document).on('click', '.save-purchase', function () {
-            const $row = $(this).closest('.purchase-item');$row.attr('data-editing', '0');
-            $(this).addClass('d-none');$row.find('.edit-purchase').removeClass('d-none');
+            const $row = $(this).closest('.purchase-item');
+            $row.attr('data-editing', '0');
+            $(this).addClass('d-none');
+            $row.find('.edit-purchase').removeClass('d-none');
         });
 
         $(document).on('click', '.edit-purchase', function () {
-            const $row = $(this).closest('.purchase-item');$row.attr('data-editing', '1');
-            $(this).addClass('d-none');$row.find('.save-purchase').removeClass('d-none');
+            const $row = $(this).closest('.purchase-item');
+            $row.attr('data-editing', '1');
+            $(this).addClass('d-none');
+            $row.find('.save-purchase').removeClass('d-none');
         });
 
-        $(document).on('click', '.remove-item', function () {$(this).closest('.purchase-item').remove();
+        $(document).on('click', '.remove-item', function () {
+            $(this).closest('.purchase-item').remove();
             reindexPurchases();
         });
 
@@ -269,7 +297,7 @@
                 if (mid === 0 && peak === 0 && low === 0 && friday === 0) return;
 
                 $container.append(buildRow(idx));
-                let $row =$container.find(`.purchase-item[data-index="${idx}"]`);
+                let $row = $container.find(`.purchase-item[data-index="${idx}"]`);
 
                 $row.find('[data-field="mid_usage"]').val(addCommas(mid));
                 $row.find('[data-field="peak_usage"]').val(addCommas(peak));
@@ -298,7 +326,8 @@
                 }
 
                 $row.attr('data-editing', '1');
-                $row.find('.edit-purchase').addClass('d-none');$row.find('.save-purchase').removeClass('d-none');
+                $row.find('.edit-purchase').addClass('d-none');
+                $row.find('.save-purchase').removeClass('d-none');
             });
 
             reindexPurchases();
@@ -324,6 +353,16 @@
                 uploadBillFile(this.files[0], 'transit');
             }
         });
+        function ensureHiddenInput(name, value) {
+            let $form = $('#consumption-form');
+            let $input = $form.find(`input[name="${name}"]`);
+            if ($input.length === 0) {
+                $input = $(`<input type="hidden" name="${name}" id="${name}">`);
+                $form.prepend($input);
+            }
+            $input.val(value);
+            return $input;
+        }
 
         async function uploadBillFile(file, type) {
             if (!file) return;
@@ -331,25 +370,30 @@
             let $btn     = (type === 'energy') ? $('#btn-trigger-energy') : $('#btn-trigger-transit');
             let $loading = (type === 'energy') ? $('#ai-energy-loading') : $('#ai-transit-loading');
             let $badge   = (type === 'energy') ? $('#energy-status-badge') : $('#transit-status-badge');
+            let $form    = $('#consumption-form');
 
-            $btn.prop('disabled', true);$loading.removeClass('d-none').text('در حال آماده‌سازی و تبدیل باکیفیت سند...');
+            // تعریف در اسکوپ سراسری/بالایی تا همه توابع به آن دسترسی داشته باشند
+
+
+            $btn.prop('disabled', true);
+            $loading.removeClass('d-none').text('در حال آماده‌سازی و تبدیل باکیفیت سند...');
 
             let formData = new FormData();
             formData.append('bill_file', file);
             formData.append('bill_type', type);
             formData.append('_token', '{{ csrf_token() }}');
 
-            // تبدیل صفحه اول PDF به تصویر شارپ PNG
+            // تبدیل صفحه اول PDF به تصویر شارپ PNG در حافظه
             if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
                 try {
                     let imageBlob = await renderPdfFirstPageToImage(file);
                     formData.append('rendered_image', imageBlob, 'converted_page.png');
                 } catch (err) {
-                    console.warn('تبدیل در مرورگر با خطا مواجه شد، فایل خام ارسال می‌شود:', err);
+                    console.warn('تبدیل PDF در کلاینت ناموفق بود، فایل خام ارسال می‌شود:', err);
                 }
             }
 
-            $loading.text('در حال پردازش هوشمند ارقام صورتحساب...');
+            $loading.text('در حال استخراج و تحلیل ارقام صورتحساب...');
 
             $.ajax({
                 url: "{{ route('ajax.extract.bill') }}",
@@ -358,77 +402,112 @@
                 contentType: false,
                 processData: false,
                 success: function(response) {
-                    $btn.prop('disabled', false);$loading.addClass('d-none');
+                    $btn.prop('disabled', false);
+                    $loading.addClass('d-none');
 
-                    if (response.success) {
+                    if (response && response.success) {
                         $badge.removeClass('bg-danger bg-secondary-subtle text-secondary')
                             .addClass('bg-success text-white')
-                            .text('با موفقیت خوانده شد');
+                            .text('با موفقیت استخراج شد');
 
-                        let extracted = response.data?.data || response.data || {};
+                        // استخراج ریشه‌ای آبجکت داده‌ها با پوشش چندلایه
+                        let rootData = response.data || {};
+                        let extracted = rootData.data ? rootData.data : rootData;
+
+                        console.log("Raw Extracted Payload:", extracted);
 
                         if (type === 'energy') {
-                            $('#temp_energy_bill_file').val(response.temp_file_path);
+                            // ۱. مسیر فایل موقت
+                            ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
 
-                            if (extracted.official_financials) {
-                                $('#official_energy_data').val(JSON.stringify(extracted.official_financials));
-                                renderOfficialEnergyInputs(extracted.official_financials);
+                            // ۲. ادغام داده‌های مالی
+                            let fin = Object.assign({}, extracted.official_financials || {}, extracted);
+                            window.officialEnergyPayload = fin;
+                            ensureHiddenInput('official_energy_data', JSON.stringify(fin));
+
+                            // ۳. مقداردهی مشترک و دوره
+                            let customerId = response.customer_id || extracted.customer_id;
+                            let periodId   = response.period_id || extracted.period_id;
+
+                            if (customerId) $('#customer_id').val(String(customerId)).trigger('change');
+                            if (periodId)   $('#period_id').val(String(periodId)).trigger('change');
+
+                            // ۴. درج مصارف چهارگانه در فیلدهای اصلی فرم
+                            let midUse  = extracted.all_mid_use ?? 0;
+                            let peakUse = extracted.all_pik_use ?? extracted.all_peak_use ?? 0;
+                            let lowUse  = extracted.all_low_use ?? 0;
+                            let friUse  = extracted.all_friday_use ?? 0;
+                            let recUse  = extracted.reactive_use ?? 0;
+
+                            $('[name="all_mid_use"]').val(addCommas(midUse));
+                            $('[name="all_pik_use"]').val(addCommas(peakUse));
+                            $('[name="all_low_use"]').val(addCommas(lowUse));
+                            $('[name="all_friday_use"]').val(addCommas(friUse));
+                            $('[name="reactive_use"]').val(addCommas(recUse));
+
+                            // ۵. توان‌ها و مانده‌ها
+                            let usePwr = extracted.use_power ?? 0;
+                            let cntPwr = extracted.contract_power ?? 0;
+                            let debt   = extracted.debt ?? 0;
+                            let adj    = extracted.adjustment ?? 0;
+
+                            if (usePwr) $('[name="use_power"]').val(addCommas(usePwr));
+                            if (cntPwr) $('#contract_power').val(addCommas(cntPwr));
+                            $('[name="debt"]').val(addCommas(debt));
+                            $('[name="adjustment"]').val(addCommas(adj));
+
+                            // ۶. رندر بخش اقلام مالی رسمی
+                            if (typeof renderOfficialEnergyInputs === 'function') {
+                                renderOfficialEnergyInputs(fin);
                             }
 
-                            if (response.customer_id) $('#customer_id').val(String(response.customer_id)).trigger('change');
-                            if (response.period_id)   $('#period_id').val(String(response.period_id)).trigger('change');
-
-                            $('[name="all_mid_use"]').val(addCommas(extracted.all_mid_use ?? 0));
-                            $('[name="all_pik_use"]').val(addCommas(extracted.all_pik_use ?? extracted.all_peak_use ?? 0));
-                            $('[name="all_low_use"]').val(addCommas(extracted.all_low_use ?? 0));
-                            $('[name="all_friday_use"]').val(addCommas(extracted.all_friday_use ?? 0));
-                            $('[name="reactive_use"]').val(addCommas(extracted.reactive_use ?? 0));
-
-                            if (extracted.use_power)      $('[name="use_power"]').val(addCommas(extracted.use_power));
-                            if (extracted.contract_power) $('#contract_power').val(addCommas(extracted.contract_power));
-                            $('[name="debt"]').val(addCommas(extracted.debt ?? 0));
-                            $('[name="adjustment"]').val(addCommas(extracted.adjustment ?? 0));
-
+                            // ۷. پر کردن خریدهای ماده ۱۶ / بورس / دوجانبه
                             let purchasesCount = 0;
-                            if (Array.isArray(extracted.purchases)) {
-                                populatePurchases(extracted.purchases);
-                                purchasesCount = extracted.purchases.length;
+                            let purchases = extracted.purchases || [];
+                            if (Array.isArray(purchases) && purchases.length > 0) {
+                                populatePurchases(purchases);
+                                purchasesCount = purchases.length;
                             }
 
-                            fetchDynamicData(function() {
-                                calculateTotalActiveEnergy();
-                            });
+                            // به‌روزرسانی محاسبات
+                            if (typeof fetchDynamicData === 'function') {
+                                fetchDynamicData(function() {
+                                    if (typeof calculateTotalActiveEnergy === 'function') {
+                                        calculateTotalActiveEnergy();
+                                    }
+                                });
+                            }
 
+                            // نمایش پیام موفقیت با SweetAlert2
                             showSuccessAlert({
-                                title: 'اطلاعات صورتحساب انرژی استخراج شد',
+                                title: 'اطلاعات صورتحساب انرژی درج شد',
                                 billId: extracted.bill_identifier || 'نامشخص',
                                 periodText: (response.extracted_year && response.extracted_month)
                                     ? `${response.extracted_year}/${response.extracted_month}`
                                     : 'نامشخص',
                                 purchasesCount: purchasesCount,
-                                totalPayable: extracted.official_financials?.total_payable
-                                    ? addCommas(extracted.official_financials.total_payable) + ' ریال'
-                                    : null
+                                totalPayable: fin.total_payable ? addCommas(fin.total_payable) + ' ریال' : null
                             }, response);
 
                         } else if (type === 'transit') {
-                            $('#temp_transit_bill_file').val(response.temp_file_path);
-                            let td = extracted.transit_data || extracted || {};
-                            if (td && Object.keys(td).length > 0) {
+                            ensureHiddenInput('temp_transit_bill_file', response.temp_file_path || '');
+
+                            let td = Object.assign({}, extracted.transit_data || {}, extracted);
+                            window.officialTransitPayload = td;
+                            ensureHiddenInput('official_transit_data', JSON.stringify(td));
+
+                            if (typeof renderOfficialTransitInputs === 'function') {
                                 renderOfficialTransitInputs(td);
-                                $('#official_transit_data').val(JSON.stringify(td));
                             }
 
                             showSuccessAlert({
-                                title: 'فاکتور ترانزیت شبکه استخراج شد',
+                                title: 'فاکتور ترانزیت شبکه درج شد',
                                 billId: extracted.bill_identifier || td.bill_number || 'ثبت شد',
                                 periodText: (response.extracted_year && response.extracted_month)
                                     ? `${response.extracted_year}/${response.extracted_month}`
                                     : 'ثبت شد',
                                 purchasesCount: null,
-                                totalPayable: td.transit_total_payable
-                                    ? addCommas(td.transit_total_payable) + ' ریال'
-                                    : null
+                                totalPayable: td.transit_total_payable ? addCommas(td.transit_total_payable) + ' ریال' : null
                             }, response);
                         }
                     } else {
@@ -436,7 +515,8 @@
                     }
                 },
                 error: function(xhr) {
-                    $btn.prop('disabled', false);$loading.addClass('d-none');
+                    $btn.prop('disabled', false);
+                    $loading.addClass('d-none');
                     let msg = xhr.responseJSON?.message || 'خطا در ارتباط با سرور یا تصویر نامرتبط است.';
                     handleBillError($badge, msg);
                 }
@@ -445,20 +525,17 @@
 
         // ۴. توابع Hybrid UX (درخشش سبز فیلدها + Toast گوشه صفحه + مودال هشدار در صورت نقص)
         function highlightAiFilledInputs() {
-            // انتخاب تمام اینپوت‌ها و سلکت‌های فرم که مقدار غیرصفر گرفته‌اند
             let $inputs = $('input.form-control, select.form-select').not('[type="hidden"], [type="file"]');
 
             $inputs.each(function() {
                 let val = $(this).val();
                 if (val !== '' && val !== '0' && val !== null) {
-                    // اگر المان Select2 است، کادر ظاهری آن را هدف بگیر
                     let $target = $(this).hasClass('select2-hidden-accessible')
                         ? $(this).next('.select2-container').find('.select2-selection')
                         : $(this);
 
                     $target.removeClass('ai-glow-fade').addClass('ai-glow-active');
 
-                    // پس از ۱.۲ ثانیه درخشش، به آرامی به رنگ سفید برگردد
                     setTimeout(() => {
                         $target.addClass('ai-glow-fade').removeClass('ai-glow-active');
                     }, 1200);
@@ -473,7 +550,6 @@
             if (!response.customer_id) missingWarnings.push(`شناسه قبض (${info.billId}) در لیست مشترکین یافت نشد؛ لطفاً مشترک را دستی انتخاب کنید.`);
             if (!response.period_id)   missingWarnings.push(`دوره صورتحساب (${info.periodText}) در سیستم یافت نشد؛ لطفاً دوره را دستی انتخاب کنید.`);
 
-            // الف) اگر مشترک یا دوره پیدا نشده بود، مودال هشدار باز شود تا کاربر متوجه شود
             if (missingWarnings.length > 0 && typeof Swal !== 'undefined') {
                 Swal.fire({
                     icon: 'info',
@@ -495,7 +571,6 @@
                 return;
             }
 
-            // ب) اگر همه‌چیز کامل بود: نمایش Toast در گوشه بالا بدون مسدود کردن فرم
             if (typeof Swal !== 'undefined') {
                 const Toast = Swal.mixin({
                     toast: true,
@@ -524,9 +599,10 @@
             }
         }
 
-        function handleBillError($badge, message) {$badge.removeClass('bg-success bg-secondary-subtle text-secondary')
-            .addClass('bg-danger text-white')
-            .text('خطا در اعتبارسنجی سند');
+        function handleBillError($badge, message) {
+            $badge.removeClass('bg-success bg-secondary-subtle text-secondary')
+                .addClass('bg-danger text-white')
+                .text('خطا در اعتبارسنجی سند');
 
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -568,7 +644,7 @@
             });
         }
 
-        // ۶. رندر و همگام‌سازی مبالغ مالی رسمی (قابل ویرایش دستی)
+        // ۱. فیلدهای رسمی انرژی و ترانزیت
         const officialEnergyFields = [
             { key: 'energy_price',       label: 'بهای انرژی شبکه (نیابت)' },
             { key: 'difference_price',   label: 'مابه‌التفاوت اجرای مقررات' },
@@ -594,77 +670,154 @@
             { key: 'transit_total_payable', label: 'مبلغ کل فاکتور ترانزیت', highlight: true }
         ];
 
+// ۲. توابع رندر اینپوت‌ها در سطح اسکوپ اصلی
         function renderOfficialEnergyInputs(fin) {
+            fin = fin || {};
             let html = '';
             officialEnergyFields.forEach(item => {
-                let val = fin[item.key] !== undefined ? addCommas(fin[item.key]) : '0';
+                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : '0';
                 let borderClass = item.highlight ? 'border-success bg-success-subtle fw-bold text-success' : 'border-light-subtle';
 
                 html += `
-                <div class="col-xl-3 col-md-4 col-sm-6">
-                    <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" inputmode="decimal"
-                               class="form-control number-format official-energy-input font-monospace text-start ${borderClass}"
-                               data-key="${item.key}" value="${val}" dir="ltr">
-                        <span class="input-group-text fs-10 px-1 bg-light text-muted">ریال</span>
-                    </div>
-                </div>`;
+        <div class="col-xl-3 col-md-4 col-sm-6">
+            <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
+            <div class="input-group input-group-sm">
+                <input type="text" inputmode="decimal"
+                       class="form-control number-format official-energy-input font-monospace text-start ${borderClass}"
+                       data-key="${item.key}" value="${val}" dir="ltr">
+                <span class="input-group-text fs-10 px-1 bg-light text-muted">ریال</span>
+            </div>
+        </div>`;
             });
 
             $('#official-energy-items').html(html);
-            $('#energy-financial-section').removeClass('d-none');
             $('#official-financial-card').removeClass('d-none');
+            $('#energy-financial-section').removeClass('d-none');
             syncOfficialDataToJson();
         }
 
         function renderOfficialTransitInputs(fin) {
+            fin = fin || {};
             let html = '';
             officialTransitFields.forEach(item => {
-                let val = fin[item.key] !== undefined ? addCommas(fin[item.key]) : '0';
+                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : '0';
                 let borderClass = item.highlight ? 'border-warning bg-warning-subtle fw-bold text-dark' : 'border-light-subtle';
                 let unit = item.key === 'transit_kwh' ? 'kWh' : 'ریال';
 
                 html += `
-                <div class="col-xl-3 col-md-4 col-sm-6">
-                    <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" inputmode="decimal"
-                               class="form-control number-format official-transit-input font-monospace text-start ${borderClass}"
-                               data-key="${item.key}" value="${val}" dir="ltr">
-                        <span class="input-group-text fs-10 px-1 bg-light text-muted">${unit}</span>
-                    </div>
-                </div>`;
+        <div class="col-xl-3 col-md-4 col-sm-6">
+            <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
+            <div class="input-group input-group-sm">
+                <input type="text" inputmode="decimal"
+                       class="form-control number-format official-transit-input font-monospace text-start ${borderClass}"
+                       data-key="${item.key}" value="${val}" dir="ltr">
+                <span class="input-group-text fs-10 px-1 bg-light text-muted">${unit}</span>
+            </div>
+        </div>`;
             });
 
             $('#official-transit-items').html(html);
-            $('#transit-financial-section').removeClass('d-none');
             $('#official-financial-card').removeClass('d-none');
+            $('#transit-financial-section').removeClass('d-none');
             syncOfficialDataToJson();
         }
 
+// ۳. اتصال رویداد دکمه‌های ورود دستی
+        $(document).on('click', '#btn-manual-energy', function () {
+            renderOfficialEnergyInputs(window.officialEnergyPayload || {});
+            if ($('#energy-financial-section').length) {
+                $('html, body').animate({
+                    scrollTop: $('#energy-financial-section').offset().top - 90
+                }, 300);
+            }
+            $(this).removeClass('btn-outline-success').addClass('btn-success text-white');
+        });
+
+        $(document).on('click', '#btn-manual-transit', function () {
+            renderOfficialTransitInputs(window.officialTransitPayload || {});
+            if ($('#transit-financial-section').length) {
+                $('html, body').animate({
+                    scrollTop: $('#transit-financial-section').offset().top - 90
+                }, 300);
+            }
+            $(this).removeClass('btn-outline-warning').addClass('btn-warning text-dark');
+        });
+
+
+
+
+
+
+
         function syncOfficialDataToJson() {
-            let energyData = {};
+            let energyData = Object.assign({}, window.officialEnergyPayload || {});
+            let hasEnergyInputs = false;
+
             $('.official-energy-input').each(function() {
-                energyData[$(this).data('key')] = parseFloat(removeCommas($(this).val())) || 0;
+                let key = $(this).data('key');
+                if (key) {
+                    hasEnergyInputs = true;
+                    let val = removeCommas($(this).val());
+                    energyData[key] = val !== '' ? (parseFloat(val) || 0) : 0;
+                }
             });
-            if (Object.keys(energyData).length > 0) {
-                $('#official_energy_data').val(JSON.stringify(energyData));
+
+            if (hasEnergyInputs || Object.keys(energyData).length > 0) {
+                window.officialEnergyPayload = energyData;
+                ensureHiddenInput('official_energy_data', JSON.stringify(energyData));
             }
 
-            let transitData = {};
+            let transitData = Object.assign({}, window.officialTransitPayload || {});
+            let hasTransitInputs = false;
+
             $('.official-transit-input').each(function() {
-                transitData[$(this).data('key')] = parseFloat(removeCommas($(this).val())) || 0;
+                let key = $(this).data('key');
+                if (key) {
+                    hasTransitInputs = true;
+                    let val = removeCommas($(this).val());
+                    transitData[key] = val !== '' ? (parseFloat(val) || 0) : 0;
+                }
             });
-            if (Object.keys(transitData).length > 0) {
-                $('#official_transit_data').val(JSON.stringify(transitData));
+
+            if (hasTransitInputs || Object.keys(transitData).length > 0) {
+                window.officialTransitPayload = transitData;
+                ensureHiddenInput('official_transit_data', JSON.stringify(transitData));
             }
         }
+
+        // به‌روزرسانی در لحظه هنگام تایپ در هر کدام از فیلدهای رسمی
+        $(document).on('input', '.official-energy-input, .official-transit-input', function() {
+            syncOfficialDataToJson();
+        });
+
+        // مدیریت ارسال نهایی فرم (Submit)
+        $('#consumption-form').on('submit', function (e) {
+            // همگام‌سازی آخرین تغییرات ارقام به صورت رشته JSON در فیلدهای پنهان
+            syncOfficialDataToJson();
+
+            // حذف کاماها از فیلدهای عددی فرم فیزیکی
+            $('.number-format').each(function() {
+                $(this).val(removeCommas($(this).val()));
+            });
+
+            // فعال‌سازی تمام ردیف‌های خرید و تنظیم ایندکس‌ها جهت ارسال کامل آرایه purchases
+            $container.find('.purchase-item').attr('data-editing', '1');
+            reindexPurchases();
+
+            // چاپ خروجی نهایی در کنسول برای کنترل و ردگیری
+            console.log("Submitting Official Form Payload:", {
+                temp_energy_file:  $('#temp_energy_bill_file').val(),
+                official_energy:   $('#official_energy_data').val(),
+                temp_transit_file: $('#temp_transit_bill_file').val(),
+                official_transit:  $('#official_transit_data').val()
+            });
+        });
 
         $(document).on('input', '.official-energy-input, .official-transit-input', function() {
             syncOfficialDataToJson();
         });
 
+        // ثبت نهایی فرم: پاک‌سازی کاماها، همگام‌سازی داده‌های رسمی و ایندکس‌گذاری
         $('#consumption-form').on('submit', function () {
             syncOfficialDataToJson();
             $('.number-format').each(function() {
@@ -673,5 +826,81 @@
             $container.find('.purchase-item').attr('data-editing', '1');
             reindexPurchases();
         });
+    });
+
+    $('#btn-manual-energy').on('click', function () {
+        $('#official-financial-card').removeClass('d-none');
+        $('#energy-financial-section').removeClass('d-none');
+
+        // اگر قبلاً هوش مصنوعی دیتایی نگذاشته بود، آبجکت خالی اولیه رندر شود
+        if (!window.officialEnergyPayload || Object.keys(window.officialEnergyPayload).length === 0) {
+            window.officialEnergyPayload = {
+                energy_price: 0,
+                difference_price: 0,
+                renewable_price: 0,
+                fuel_price: 0,
+                abonman: 0,
+                tax: 0,
+                charge: 0,
+                abuse_power_price: 0,
+                reactive_price: 0,
+                unused_deduction: 0,
+                current_total: 0,
+                total_payable: 0
+            };
+        }
+
+        renderOfficialEnergyInputs(window.officialEnergyPayload);
+
+        // اسکرول نرم به بخش اقلام مالی
+        $('html, body').animate({
+            scrollTop: $('#energy-financial-section').offset().top - 80
+        }, 400);
+
+        // تغییر استایل دکمه به حالت فعال
+        $(this).removeClass('btn-outline-success').addClass('btn-success text-white');
+    });
+
+    // کلیک روی ورود دستی اقلام فاکتور ترانزیت
+    $('#btn-manual-transit').on('click', function () {
+        $('#official-financial-card').removeClass('d-none');
+        $('#transit-financial-section').removeClass('d-none');
+
+        if (!window.officialTransitPayload || Object.keys(window.officialTransitPayload).length === 0) {
+            window.officialTransitPayload = {
+                transit_kwh: 0,
+                transit_rate: 0,
+                transit_base_price: 0,
+                transit_tax: 0,
+                transit_debt: 0,
+                transit_adjustment: 0,
+                transit_total_payable: 0
+            };
+        }
+
+        renderOfficialTransitInputs(window.officialTransitPayload);
+
+        $('html, body').animate({
+            scrollTop: $('#transit-financial-section').offset().top - 80
+        }, 400);
+
+        $(this).removeClass('btn-outline-warning').addClass('btn-warning text-dark');
+    });
+
+    // مدیریت دکمه‌های پاک‌کردن فایل‌های دستی
+    $('#manual_energy_file').on('change', function () {
+        $('#btn-clear-manual-energy').toggleClass('d-none', !this.files.length);
+    });
+    $('#btn-clear-manual-energy').on('click', function () {
+        $('#manual_energy_file').val('');
+        $(this).addClass('d-none');
+    });
+
+    $('#manual_transit_file').on('change', function () {
+        $('#btn-clear-manual-transit').toggleClass('d-none', !this.files.length);
+    });
+    $('#btn-clear-manual-transit').on('click', function () {
+        $('#manual_transit_file').val('');
+        $(this).addClass('d-none');
     });
 </script>

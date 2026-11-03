@@ -18,6 +18,8 @@ class Made16Calculator
             return 0;
         }
 
+
+
         return max($this->amount() - $this->purchase(), 0);
     }
 
@@ -27,7 +29,7 @@ class Made16Calculator
             return 0;
         }
 
-        return round($this->consum->total() * ($this->rate->made16Percent() / 100));
+        return round(($this->consum->total() * ($this->rate->made16Percent() / 100)),2);
     }
 
     public function purchase(): float

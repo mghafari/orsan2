@@ -11,6 +11,8 @@ use App\Http\Controllers\ProcurementAdvisorController;
 
 
 use Illuminate\Support\Facades\Route;
+Route::get('consumptions/check-duplicate', [App\Http\Controllers\ConsumptionController::class, 'checkDuplicate'])
+    ->name('consumptions.check-duplicate');
 
 Route::resource('customers', CustomerController::class);
 
@@ -69,3 +71,5 @@ Route::prefix('procurement-advisor')->name('procurement.')->group(function () {
     Route::get('/setup', [ProcurementAdvisorController::class, 'fetchPeriodSetup'])->name('setup');
     Route::post('/optimize', [ProcurementAdvisorController::class, 'optimize'])->name('optimize');
 });
+
+

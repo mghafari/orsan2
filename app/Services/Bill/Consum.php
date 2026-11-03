@@ -2,6 +2,9 @@
 
 namespace App\Services\Bill;
 
+use App\Models\OfficialBill;
+
+
 class Consum
 {
     /**
@@ -38,13 +41,35 @@ class Consum
         $period['peak']=round(($this->consum->peak)/(($dayCount-$fridayCount)*$hours['peak']*1000),2);
         $period['low']=round(($this->consum->low)/($dayCount*$hours['low']*1000),2);
         $period['friday']=round(($this->consum->friday)/($fridayCount*$hours['peak']*1000),2);
-       
+
         return $period;
 
     }
     public function avgTotal()
     {
         return $this->consum->averageMWhPerHour($this->rate->dayCount());
+    }
+    public function officialBills(): HasMany
+    {
+        return $this->hasMany(OfficialBill::class, 'consumption_id');
+    }
+
+    /**
+     * صورتحساب رسمی برق/انرژی
+     */
+    public function officialEnergyBill(): HasOne
+    {
+        return $this->hasOne(OfficialBill::class, 'consumption_id')
+            ->where('bill_type', 'energy');
+    }
+
+    /**
+     * صورتحساب رسمی ترانزیت
+     */
+    public function officialTransitBill(): HasOne
+    {
+        return $this->hasOne(OfficialBill::class, 'consumption_id')
+            ->where('bill_type', 'transit');
     }
 
 }

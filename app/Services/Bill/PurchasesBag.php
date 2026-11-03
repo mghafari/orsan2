@@ -61,19 +61,19 @@ class PurchasesBag
         $totalKwh    = $totalMid + $totalPeak + $totalLow + $totalFriday;
 
         $weightedRateMid = $totalMid > 0
-            ? ($matching->sum(fn($p) => $p->mid * ($p->rateMid ?? $p->rate)) / $totalMid) : 0;
+            ? ($matching->sum(fn($p) => $p->mid * ($p->rateMid ?? $p->rate ?? 0)) / $totalMid) : 0;
         $weightedRatePeak = $totalPeak > 0
-            ? ($matching->sum(fn($p) => $p->peak * ($p->ratePeak ?? $p->rate)) / $totalPeak) : 0;
+            ? ($matching->sum(fn($p) => $p->peak * ($p->ratePeak ?? $p->rate ?? 0)) / $totalPeak) : 0;
         $weightedRateLow = $totalLow > 0
-            ? ($matching->sum(fn($p) => $p->low * ($p->rateLow ?? $p->rate)) / $totalLow) : 0;
+            ? ($matching->sum(fn($p) => $p->low * ($p->rateLow ?? $p->rate ?? 0)) / $totalLow) : 0;
         $weightedRateFriday = $totalFriday > 0
-            ? ($matching->sum(fn($p) => $p->friday * ($p->rateFriday ?? $p->rate)) / $totalFriday) : 0;
+            ? ($matching->sum(fn($p) => $p->friday * ($p->rateFriday ?? $p->rate ?? 0)) / $totalFriday) : 0;
 
         $totalBaseCost = $matching->sum(function ($p) {
-            return ($p->mid * ($p->rateMid ?? $p->rate))
-                + ($p->peak * ($p->ratePeak ?? $p->rate))
-                + ($p->low * ($p->rateLow ?? $p->rate))
-                + ($p->friday * ($p->rateFriday ?? $p->rate));
+            return ($p->mid * ($p->rateMid ?? $p->rate ?? 0))
+                + ($p->peak * ($p->ratePeak ?? $p->rate ?? 0))
+                + ($p->low * ($p->rateLow ?? $p->rate ?? 0))
+                + ($p->friday * ($p->rateFriday ?? $p->rate ?? 0));
         });
 
         $weightedRate = $totalKwh > 0 ? ($totalBaseCost / $totalKwh) : 0;
@@ -92,41 +92,113 @@ class PurchasesBag
         );
     }
 
-    public function bourse(): PurchaseData
-    {
-        return $this->getByType(Purchase::TYPE_BOURSE ?? 2);
-    }
-
+    /** قرارداد دوجانبه (کد ۱) */
     public function bilateral(): PurchaseData
     {
-        return $this->getByType(Purchase::TYPE_BILATERAL ?? 1);
+        return $this->getByType(Purchase::TYPE_BILATERAL);
     }
 
+    /** خرید از بورس انرژی فیزیکی (کد ۲) */
+    public function bourse(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_BOURSE);
+    }
+
+    /** خرید از بورس سبز / ماده ۱۶ (کد ۳) */
+    public function greenBourse(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_GREEN_BOURSE);
+    }
+
+    /** تجدیدپذیر تحت مالکیت سرمایه‌گذار (کد ۴) */
+    public function renewableInvestor(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_RENEWABLE_INVESTOR);
+    }
+
+    /** تجدیدپذیر غیر تحت مالکیت (کد ۵) */
+    public function renewableNonOwned(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_RENEWABLE_NON_OWNED);
+    }
+
+    /** تابلوی برق آزاد (کد ۶) */
+    public function freeBoard(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_FREE_BOARD);
+    }
+
+    /** برق تضمینی (کد ۷) */
+    public function guaranteed(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_GUARANTEED);
+    }
+
+    /** مقیاس کوچک DG (کد ۸) */
+    public function smallScale(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_SMALL_SCALE);
+    }
+
+    /** طرح قطع‌نشو (کد ۹) */
+    public function cutImmune(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_CUT_IMMUNE);
+    }
+
+    /** گواهی صرفه‌جویی (کد ۱۰) */
+    public function savingCertificate(): PurchaseData
+    {
+        return $this->getByType(Purchase::TYPE_SAVING_CERTIFICATE);
+    }
+
+    // متدهای نام‌گذاری قبلی جهت سازگاری کامل کدهای قدیمی
     public function renewable(): PurchaseData
     {
-        return $this->getByType(Purchase::TYPE_GREEN_BOURSE ?? 3);
+        return $this->greenBourse();
     }
 
     public function dontCutOff(): PurchaseData
     {
-        return $this->getByType(Purchase::TYPE_DONT_CUTTOFF ?? 4);
+        return $this->cutImmune();
     }
 
     public function energySaving(): PurchaseData
     {
-        return $this->getByType(Purchase::TYPE_ENERGY_SAVING_CERTIFICATE ?? 5);
+        return $this->savingCertificate();
     }
 
     /**
-     * خریدهایی که از تأمین انرژی شبکه (نیابت) کسر می‌شوند
+     * تجمیع تمامی خریدهای تجدیدپذیر (بورس سبز، تحت مالکیت و غیر مالکیت)
+     */
+    public function totalRenewables(): array
+    {
+        $types = [
+            Purchase::TYPE_GREEN_BOURSE,
+            Purchase::TYPE_RENEWABLE_INVESTOR,
+            Purchase::TYPE_RENEWABLE_NON_OWNED,
+        ];
+
+        return $this->sumPeriodsByTypes($types);
+    }
+
+    /**
+     * خریدهایی که از تأمین انرژی شبکه (نیابت توانیر) کسر می‌شوند
+     * تمام قراردادهای معتبر خارج از بازار مصرف را پوشش می‌دهند و از سهم نیابت کسر می‌گردند
      */
     public function forNiabatDeduction(): array
     {
         $types = [
-            Purchase::TYPE_BOURSE ?? 2,
-            Purchase::TYPE_BILATERAL ?? 1,
-            Purchase::TYPE_GREEN_BOURSE ?? 3,
-            Purchase::TYPE_DONT_CUTTOFF ?? 4,
+            Purchase::TYPE_BILATERAL,
+            Purchase::TYPE_BOURSE,
+            Purchase::TYPE_GREEN_BOURSE,
+            Purchase::TYPE_RENEWABLE_INVESTOR,
+            Purchase::TYPE_RENEWABLE_NON_OWNED,
+            Purchase::TYPE_FREE_BOARD,
+            Purchase::TYPE_GUARANTEED,
+            Purchase::TYPE_SMALL_SCALE,
+            Purchase::TYPE_CUT_IMMUNE,
+            Purchase::TYPE_SAVING_CERTIFICATE ,
         ];
 
         return $this->sumPeriodsByTypes($types);
@@ -134,29 +206,39 @@ class PurchasesBag
 
     /**
      * خریدهایی که از مابه‌التفاوت اجرای مقررات معاف هستند
+     * (انواع تجدیدپذیرها، طرح قطع‌نشو، برق آزاد و گواهی صرفه‌جویی)
      */
     public function exemptFromDifference(): array
     {
         $types = [
-            Purchase::TYPE_GREEN_BOURSE ?? 3,
-            Purchase::TYPE_DONT_CUTTOFF ?? 4,
-            Purchase::TYPE_ENERGY_SAVING_CERTIFICATE ?? 5,
+            Purchase::TYPE_GREEN_BOURSE,
+            Purchase::TYPE_RENEWABLE_INVESTOR,
+            Purchase::TYPE_RENEWABLE_NON_OWNED,
+            Purchase::TYPE_FREE_BOARD,
+            Purchase::TYPE_CUT_IMMUNE,
+            Purchase::TYPE_SAVING_CERTIFICATE,
         ];
 
         return $this->sumPeriodsByTypes($types);
     }
 
     /**
-     * خریدهای معاف از سوخت نیروگاهی (تبصره ۱۴)
+     * خریدهای معاف از عوارض سوخت نیروگاهی (بند هـ تبصره ۱۴)
+     * (تجدیدپذیرها، طرح‌های حمایتی قطع‌نشو و گواهی‌های صرفه‌جویی)
      */
     public function exemptFromFuel(): float
     {
         $types = [
-            Purchase::TYPE_GREEN_BOURSE ?? 3,
-            Purchase::TYPE_DONT_CUTTOFF ?? 4,
+            Purchase::TYPE_GREEN_BOURSE,
+            Purchase::TYPE_RENEWABLE_INVESTOR,
+            Purchase::TYPE_RENEWABLE_NON_OWNED,
+            Purchase::TYPE_CUT_IMMUNE,
+            Purchase::TYPE_SAVING_CERTIFICATE,
         ];
 
-        return (float) $this->items->whereIn('type', $types)->sum(fn($p) => $p->total());
+        return (float) $this->items->whereIn('type', $types)->sum(function ($p) {
+            return method_exists($p, 'total') ? $p->total() : ($p->mid + $p->peak + $p->low + $p->friday);
+        });
     }
 
     /**

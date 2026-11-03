@@ -3,15 +3,20 @@
     $totalPurchaseCost   = 0;
     $totalProfit         = 0;
 
-    // واکشی انواع خرید از مدل Purchase
+    // واکشی انواع ۱۰‌گانه خرید با اولویت متد types() مدل Purchase و فالبک کامل
     $purchaseTypes = method_exists(\App\Models\Purchase::class, 'types')
         ? \App\Models\Purchase::types()
         : [
             \App\Models\Purchase::TYPE_BILATERAL                  => 'قرارداد دوجانبه',
             \App\Models\Purchase::TYPE_BOURSE                     => 'بورس انرژی',
-            \App\Models\Purchase::TYPE_GREEN_BOURSE               => 'تابلوی سبز (تجدیدپذیر)',
-            \App\Models\Purchase::TYPE_DONT_CUTTOFF               => 'خرید بدون قطع',
-            \App\Models\Purchase::TYPE_ENERGY_SAVING_CERTIFICATE  => 'گواهی صرفه‌جویی',
+            \App\Models\Purchase::TYPE_GREEN_BOURSE               => 'تابلوی سبز (ماده ۱۶)',
+            \App\Models\Purchase::TYPE_RENEWABLE_INVESTOR         => 'تجدیدپذیر (سرمایه‌گذار)',
+            \App\Models\Purchase::TYPE_RENEWABLE_NON_OWNED        => 'تجدیدپذیر (غیر مالکیت)',
+            \App\Models\Purchase::TYPE_FREE_BOARD                 => 'تابلوی برق آزاد',
+            \App\Models\Purchase::TYPE_GUARANTEED                 => 'برق تضمینی',
+            \App\Models\Purchase::TYPE_SMALL_SCALE                => 'نیروگاه مقیاس کوچک (DG)',
+            \App\Models\Purchase::TYPE_CUT_IMMUNE                 => 'طرح قطع‌نشو',
+            \App\Models\Purchase::TYPE_SAVING_CERTIFICATE         => 'گواهی صرفه‌جویی',
         ];
 @endphp
 
@@ -45,64 +50,70 @@
                 <tbody class="table-custom-body">
                 @foreach ($purchaseTypes as $type => $title)
                     @php
-                        // اجرای محاسبات فقط یک‌بار به‌ازای هر نوع خرید برای بهینه‌سازی سرعت
+                        // اجرای محاسبات فقط یک‌بار به‌ازای هر نوع قرارداد
                         $res = $profit->result($type);
 
-                        $hasPurchase = $res->amountPurchase > 0;
-                        $isProfitable = $res->difference >= 0;
+                        $hasPurchase  = ($res->amountPurchase ?? 0) > 0;
+                        $isProfitable = ($res->difference ?? 0) >= 0;
 
-                        $totalPurchaseAmount += $res->amountPurchase;
-                        $totalPurchaseCost   += $res->purchaseCost;
-                        $totalProfit         += $res->difference;
+                        $totalPurchaseAmount += ($res->amountPurchase ?? 0);
+                        $totalPurchaseCost   += ($res->purchaseCost ?? 0);
+                        $totalProfit         += ($res->difference ?? 0);
+
+                        // استخراج نرخ‌ها با پوشش ساختار آرایه‌ای یا پراپرتی تک‌نرخ
+                        $rateMid    = is_array($res->rate ?? null) ? ($res->rate['mid'] ?? 0) : ($res->rateMid ?? $res->rate ?? 0);
+                        $ratePeak   = is_array($res->rate ?? null) ? ($res->rate['peak'] ?? 0) : ($res->ratePeak ?? $res->rate ?? 0);
+                        $rateLow    = is_array($res->rate ?? null) ? ($res->rate['low'] ?? 0) : ($res->rateLow ?? $res->rate ?? 0);
+                        $rateFriday = is_array($res->rate ?? null) ? ($res->rate['friday'] ?? 0) : ($res->rateFriday ?? $res->rate ?? 0);
                     @endphp
 
                     <tr class="{{ $hasPurchase ? '' : 'opacity-75' }}">
                         {{-- نوع قرارداد --}}
-                        <td class="fw-bold text-dark py-3">
+                        <td class="fw-bold text-dark py-3 text-start ps-3">
                             <i class="ri-checkbox-blank-circle-fill fs-9 me-1 {{ $hasPurchase ? ($isProfitable ? 'text-success' : 'text-danger') : 'text-muted' }}"></i>
                             {{ $title }}
                         </td>
 
                         {{-- میزان خرید --}}
                         <td class="font-monospace py-3 {{ $hasPurchase ? 'fw-bold text-dark' : 'text-muted' }}">
-                            {{ number_format($res->amountPurchase) }}
+                            {{ number_format($res->amountPurchase ?? 0) }}
                         </td>
 
                         {{-- نرخ میان‌باری --}}
                         <td class="font-monospace py-3 text-muted">
-                            {{ $hasPurchase ? number_format($res->rate['mid'] ?? 0) : '-' }}
+                            {{ $hasPurchase && $rateMid > 0 ? number_format($rateMid) : '-' }}
                         </td>
 
                         {{-- نرخ اوج‌بار --}}
                         <td class="font-monospace py-3 text-muted">
-                            {{ $hasPurchase ? number_format($res->rate['peak'] ?? 0) : '-' }}
+                            {{ $hasPurchase && $ratePeak > 0 ? number_format($ratePeak) : '-' }}
                         </td>
 
                         {{-- نرخ کم‌باری --}}
                         <td class="font-monospace py-3 text-muted">
-                            {{ $hasPurchase ? number_format($res->rate['low'] ?? 0) : '-' }}
+                            {{ $hasPurchase && $rateLow > 0 ? number_format($rateLow) : '-' }}
                         </td>
 
                         {{-- نرخ جمعه --}}
                         <td class="font-monospace py-3 text-muted">
-                            {{ $hasPurchase ? number_format($res->rate['friday'] ?? 0) : '-' }}
+                            {{ $hasPurchase && $rateFriday > 0 ? number_format($rateFriday) : '-' }}
                         </td>
 
                         {{-- بهای پرداختی با احتساب ارزش افزوده --}}
                         <td class="font-monospace py-3 text-dark">
-                            {{ number_format($res->purchaseCost) }}
+                            {{ number_format($res->purchaseCost ?? 0) }}
                         </td>
 
                         {{-- سود حاصل از خرید --}}
                         <td class="font-monospace py-3 fw-bold {{ $isProfitable ? 'text-success' : 'text-danger' }}">
-                            {{ number_format($res->difference) }}
+                            {{ number_format($res->difference ?? 0) }}
                         </td>
 
                         {{-- درصد کاهش هزینه --}}
                         <td class="py-3 bg-light">
                             @if($hasPurchase)
                                 <span class="badge {{ $isProfitable ? 'bg-success' : 'bg-danger' }} font-monospace fs-12">
-                                    {{ $res->percent > 0 ? '+' : '' }}{{ $res->percent }}%
+                                    {{ ($res->percent ?? 0) > 0 ? '+' : '' }}{{ $res->percent ?? 0 }}%
                                 </span>
                             @else
                                 <span class="text-muted font-monospace fs-12">۰%</span>
@@ -113,7 +124,7 @@
                 </tbody>
 
                 @php
-                    // درصد سود تجمیعی واقعی به جای جمع ساده درصدها
+                    $isTotalProfitable = $totalProfit >= 0;
                     $overallPercent = method_exists($profit, 'totalBenefitPercent')
                         ? $profit->totalBenefitPercent()
                         : ($totalPurchaseCost > 0 ? round(($totalProfit / ($totalPurchaseCost + $totalProfit)) * 100, 2) : 0);
@@ -121,13 +132,15 @@
 
                 <tfoot class="table-light fw-bold text-center border-top border-2">
                 <tr>
-                    <td class="py-3 text-dark">جمع کل سبد خرید</td>
+                    <td class="py-3 text-dark text-start ps-3">جمع کل سبد خرید</td>
                     <td class="py-3 font-monospace fs-15 text-dark">{{ number_format($totalPurchaseAmount) }}</td>
                     <td class="py-3" colspan="4"></td>
                     <td class="py-3 font-monospace fs-15 text-dark">{{ number_format($totalPurchaseCost) }}</td>
-                    <td class="py-3 font-monospace fs-15 text-success">{{ number_format($totalProfit) }}</td>
+                    <td class="py-3 font-monospace fs-15 {{ $isTotalProfitable ? 'text-success' : 'text-danger' }}">
+                        {{ number_format($totalProfit) }}
+                    </td>
                     <td class="py-3 bg-light">
-                        <span class="badge bg-custom-green font-monospace fs-13 px-2 py-1">
+                        <span class="badge {{ $isTotalProfitable ? 'bg-custom-green' : 'bg-danger' }} font-monospace fs-13 px-2 py-1">
                             {{ $overallPercent > 0 ? '+' : '' }}{{ $overallPercent }}%
                         </span>
                     </td>

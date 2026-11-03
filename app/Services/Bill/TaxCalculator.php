@@ -4,56 +4,35 @@ namespace App\Services\Bill;
 
 class TaxCalculator
 {
-protected $niabat ;
-protected $difference;
-protected $renewable;
-protected $powerPlantFuel;
-protected $reactive;
-protected $abuse ;
-protected $abonman;
-protected $unUsedPurchase;
-protected $consum;
+    public function __construct(
+        protected object $niabat,
+        protected object $difference,
+        protected object $renewable,
+        protected object $powerPlantFuel,
+        protected object $reactive,
+        protected object $abuse,
+        protected float|int $abonman,
+        protected object $unUsedPurchase,
+        protected object $consum
+    ) {}
 
-
-    /**
-     * Create a new class instance.
-     */
-    public function __construct($niabat , $difference,$renewable ,$powerPlantFuel,$reactive,$abuse ,$abonman, $unUsedPurchase, $consum)
+    public function totalPrice(): float
     {
-
-        $this->niabat =$niabat ;
-        $this->difference=$difference;
-        $this->renewable=$renewable;
-        $this->powerPlantFuel=$powerPlantFuel;
-        $this->reactive =$reactive;
-        $this->abuse =$abuse ;
-        $this->abonman =$abonman;
-        $this->unUsedPurchase =$unUsedPurchase;
-        $this->consum =$consum;
-        //
-    }
-    public function totalPrice()
-    {
-        $adjustment=0;
-        if($this->consum->adjustment_type==1)
-        {
-            $adjustment=$this->consum->adjustment;
-
+        $adjustment = 0;
+        if ((int) ($this->consum->adjustment_type ?? 0) === 1) {
+            $adjustment = (float) ($this->consum->adjustment ?? 0);
         }
 
-      
+        $taxBase = $this->niabat->totalPrice()
+            + $this->difference->totalPrice()
+            + $this->renewable->totalPrice()
+            + $this->powerPlantFuel->totalPrice()
+            + $this->reactive->totalPrice()
+            + $this->abuse->totalPrice()
+            + $this->abonman
+            + $adjustment
+            - $this->unUsedPurchase->totalUnUsedPrice();
 
-        return(
-        $this->niabat->totalPrice()
-        +$this->difference->totalPrice()
-        +$this->renewable->totalPrice()
-        +$this->powerPlantFuel->totalPrice()
-        +$this->reactive->totalPrice()
-        +$this->abuse->totalPrice()
-        +$this->abonman
-        +$adjustment
-        -$this->unUsedPurchase->totalUnUsedPrice()
-
-            )/10;
+        return $taxBase / 10;
     }
 }

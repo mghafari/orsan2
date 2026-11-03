@@ -10,21 +10,22 @@ class OfficialBillItem extends Model
 {
     use HasFactory;
 
+    protected $table = 'official_bill_items';
+
     protected $fillable = [
         'official_bill_id',
         'key_name',
         'title',
-        'category',
         'amount',
-        'unit',
+        'description',
     ];
 
     protected $casts = [
-        'amount' => 'decimal:3',
+        'amount' => 'float',
     ];
 
     public function officialBill(): BelongsTo
     {
-        return $this->belongsTo(OfficialBill::class);
+        return $this->belongsTo(OfficialBill::class, 'official_bill_id');
     }
 }

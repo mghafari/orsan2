@@ -17,6 +17,7 @@ use RuntimeException;
 use Spatie\Browsershot\Browsershot;
 use Spatie\LaravelPdf\Enums\Format;
 use Spatie\LaravelPdf\Facades\Pdf as SpatiePdf;
+use App\Services\Bill\BillAuditService;
 
 class BillController extends Controller
 {
@@ -71,6 +72,8 @@ class BillController extends Controller
             $rate = $bill->rate;
             $diffCalculator = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
             $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
+            $auditService = new BillAuditService();
+            $audit = $auditService->audit($bill);
 
         } catch (RuntimeException $e) {
             return view('report.bill', [
@@ -98,7 +101,8 @@ class BillController extends Controller
             'costPerKw',
             'rate',
             'diffCalculator',
-            'niabatCalculator'
+            'niabatCalculator',
+            'audit'
         ));
     }
 

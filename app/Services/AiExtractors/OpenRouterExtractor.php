@@ -13,7 +13,7 @@ class OpenRouterExtractor extends BaseExtractor
     public function extract(UploadedFile $file, string $billType = 'energy'): array
     {
         if (function_exists('set_time_limit')) {
-            @set_time_limit(180);
+            @set_time_limit(240);
         }
 
         $apiKey = !empty($this->config['api_key']) ? $this->config['api_key'] : config('services.openrouter.api_key', env('OPENROUTER_API_KEY'));
@@ -29,7 +29,7 @@ class OpenRouterExtractor extends BaseExtractor
         }
 
         try {
-            // ۱. بررسی وجود تصویر رندرشده از فرانت‌اند یا تبدیل فایل ورودی
+            // ۱. آماده‌سازی سبک تصویر ورودی
             $filePayload = $this->prepareFilePayload($file);
             $mimeType    = $filePayload['mime_type'];
             $base64      = $filePayload['base64'];
@@ -43,10 +43,10 @@ class OpenRouterExtractor extends BaseExtractor
                 'has_proxy'    => !empty($proxy),
             ]);
 
-            // ۲. آماده‌سازی کلاینت HTTP با تنظیمات امنیتی SSL و پروکسی ویندوز
+            // ۲. آماده‌سازی کلاینت HTTP با تنظیمات SSL و پروکسی
             $options = [
                 'curl' => [
-                    CURLOPT_SSL_OPTIONS => 2, // دور زدن خطای CRYPT_E_REVOCATION_OFFLINE ویندوز
+                    CURLOPT_SSL_OPTIONS => 2,
                 ],
             ];
 
@@ -55,8 +55,9 @@ class OpenRouterExtractor extends BaseExtractor
                 $options['verify'] = false;
             }
 
-            $http = Http::timeout(120)
-                ->connectTimeout(20)
+            // افزایش تایم‌اوت به ۱۸۰ ثانیه برای جلوگیری از cURL error 28
+            $http = Http::timeout(180)
+                ->connectTimeout(25)
                 ->withToken($apiKey)
                 ->withHeaders([
                     'HTTP-Referer' => config('app.url', 'http://localhost'),
@@ -65,12 +66,17 @@ class OpenRouterExtractor extends BaseExtractor
                 ])
                 ->withOptions($options);
 
-            // ۳. ارسال درخواست با پارامترهای قطعی جهت استخراج دقیق
-            $response = $http->post('https://openrouter.ai/api/v1/chat/completions', [
+            // ۳. بدنه درخواست با خاموش کردن تفکر اضافی (Thinking) برای بازگشت به زیر ۶ ثانیه
+            $requestPayload = [
                 'model'           => $model,
-                'temperature'     => 0.0,  // حذف رفتارهای تصادفی مدل
-                'top_p'           => 0.1,  // تمرکز روی بالاترین احتمال ریاضی
-                'seed'            => 1405, // بذر پردازش ثابت برای تکرارپذیری
+                'temperature'     => 0.0,
+                'top_p'           => 0.1,
+                'seed'            => 1405,
+                // غیرفعال کردن تایم تفکر مدل‌های استدلالی در OpenRouter
+                'reasoning'       => [
+                    'effort' => 'none',
+                ],
+                'max_tokens'      => 4000,
                 'response_format' => ['type' => 'json_object'],
                 'messages'        => [
                     [
@@ -82,7 +88,7 @@ class OpenRouterExtractor extends BaseExtractor
                         'content' => [
                             [
                                 'type' => 'text',
-                                'text' => 'اطلاعات، ارقام و جدول‌های این صورتحساب برق را به دقت بررسی و ارقام را فقط در قالب ساختار JSON مشخص‌شده برگردان.',
+                                'text' => 'اطلاعات، ارقام و جدول‌های این صورتحساب را به دقت استخراج کرده و صرفاً در قالب ساختار JSON بدون هیچ متن اضافی برگردان.',
                             ],
                             [
                                 'type' => 'image_url',
@@ -93,19 +99,19 @@ class OpenRouterExtractor extends BaseExtractor
                         ],
                     ],
                 ],
-            ]);
+            ];
+
+            $response = $http->post('https://openrouter.ai/api/v1/chat/completions', $requestPayload);
 
             if ($response->successful()) {
                 $responseData = $response->json();
                 $generationId = $responseData['id'] ?? null;
                 $usage        = $responseData['usage'] ?? [];
-
-                // استخراج میزان هزینه‌کرد از خروجی API
-                $cost = $usage['cost'] ?? $usage['total_cost'] ?? null;
+                $cost         = $usage['cost'] ?? $usage['total_cost'] ?? null;
 
                 if ($cost === null && !empty($generationId)) {
                     try {
-                        $genCheck = Http::timeout(10)
+                        $genCheck = Http::timeout(6)
                             ->withToken($apiKey)
                             ->when(!empty($proxy), fn($h) => $h->withOptions(['proxy' => $proxy, 'verify' => false]))
                             ->get("https://openrouter.ai/api/v1/generation?id={$generationId}");
@@ -113,9 +119,7 @@ class OpenRouterExtractor extends BaseExtractor
                         if ($genCheck->successful()) {
                             $cost = $genCheck->json('data.total_cost');
                         }
-                    } catch (\Throwable $e) {
-                        // عدم توقف برنامه در صورت بروز خطای استعلام هزینه
-                    }
+                    } catch (\Throwable $e) {}
                 }
 
                 Log::info("OpenRouter Billing & Usage Stats", [
@@ -131,7 +135,6 @@ class OpenRouterExtractor extends BaseExtractor
                 $cleanJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($content));
                 $data      = json_decode($cleanJson, true) ?? [];
 
-                // پاک‌سازی ارقام فارسی/عربی و همگام‌سازی با سیستم
                 return $this->matchEntities($data);
             }
 
@@ -155,15 +158,15 @@ class OpenRouterExtractor extends BaseExtractor
     }
 
     /**
-     * آماده‌سازی فایل ورودی و تبدیل به بیس۶۴
+     * آماده‌سازی فایل ورودی و تبدیل به فرمت سبک
      */
     protected function prepareFilePayload(UploadedFile $file): array
     {
-        // اگر تصویر رندرشده PDF از طریق فرانت‌اند (pdf.js) ارسال شده باشد
         if (request()->hasFile('rendered_image')) {
             $rendered = request()->file('rendered_image');
+            $mime = $rendered->getMimeType() ?: 'image/jpeg';
             return [
-                'mime_type' => $rendered->getMimeType() ?: 'image/png',
+                'mime_type' => $mime,
                 'base64'    => base64_encode(file_get_contents($rendered->getRealPath())),
             ];
         }
@@ -171,7 +174,6 @@ class OpenRouterExtractor extends BaseExtractor
         $extension = strtolower($file->getClientOriginalExtension());
         $realPath  = $file->getRealPath();
 
-        // اگر فایل از ابتدا تصویر است
         if (in_array($extension, ['png', 'jpg', 'jpeg', 'webp'])) {
             return [
                 'mime_type' => $file->getMimeType() ?: "image/{$extension}",
@@ -179,30 +181,28 @@ class OpenRouterExtractor extends BaseExtractor
             ];
         }
 
-        // اگر فایل PDF است و Imagick نصب می‌باشد
         if ($extension === 'pdf') {
             if (extension_loaded('imagick')) {
                 try {
                     $imagick = new \Imagick();
-                    $imagick->setResolution(300, 300); // رزولوشن ۳۰۰ DPI برای وضوح بالاتر
+                    $imagick->setResolution(150, 150); // کاهش رزولوشن به ۱۵۰ DPI برای سرعت حداکثری
                     $imagick->readImage($realPath . '[0]');
-                    $imagick->setImageFormat('png');
-                    $imagick->setImageCompressionQuality(95);
+                    $imagick->setImageFormat('jpeg');
+                    $imagick->setImageCompressionQuality(85);
 
                     $base64 = base64_encode($imagick->getImageBlob());
                     $imagick->clear();
                     $imagick->destroy();
 
                     return [
-                        'mime_type' => 'image/png',
+                        'mime_type' => 'image/jpeg',
                         'base64'    => $base64,
                     ];
                 } catch (\Throwable $e) {
-                    Log::warning("Imagick conversion failed: " . $e->getMessage() . " - Fallback to raw PDF.");
+                    Log::warning("Imagick conversion failed: " . $e->getMessage());
                 }
             }
 
-            // ارسال مستقیم PDF در صورت عدم وجود Imagick
             return [
                 'mime_type' => 'application/pdf',
                 'base64'    => base64_encode(file_get_contents($realPath)),

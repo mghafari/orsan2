@@ -1,7 +1,7 @@
 <div class="card custom-card shadow-sm border-0 h-100">
     <div class="card-header bg-transparent border-bottom py-3">
         <h6 class="card-title fw-bold text-custom-brown mb-0">
-            <i class="ri-shield-flash-line align-middle me-1"></i> تأمین انرژی از شبکه (نیابت)
+            <i class="ri-shield-flash-line align-middle me-1"></i>
         </h6>
     </div>
     <div class="card-body p-0">
@@ -20,6 +20,7 @@
                     $niabatAmounts = $niabatCalculator->amount();
                     $niabatRates = $rate->niabatRate();
                     $niabatPrices = $niabatCalculator->price();
+                  //  dd($niabatCalculator);
                 @endphp
                 @foreach($rows as $row)
                     <tr>

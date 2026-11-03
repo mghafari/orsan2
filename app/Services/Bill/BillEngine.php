@@ -11,7 +11,7 @@ class BillEngine
         protected Rate $rate,
         protected ConsumData $consum,
         protected PurchasesBag $purchases,
-        protected mixed $customer = null // اضافه شد (سازگار با حالت ۳ پارامتری یا ۴ پارامتری)
+        protected mixed $customer = null
     ) {}
 
     public function calculate(): BillResult
@@ -44,12 +44,10 @@ class BillEngine
         // ۶. نیابت انرژی
         $niabatService = new Niabat($this->rate, $this->consum, $this->purchases);
         $niabatPrice = $niabatService->totalPrice();
-        $niabatPriceWithoutPurchases = array_sum($niabatService->priceWithoutPurchases());
 
         // ۷. مابه‌التفاوت اجرای مقررات
         $diffService = new DifferenceCalculator($this->rate, $this->consum, $this->purchases);
         $diffPrice = $diffService->totalPrice();
-        $diffPriceWithoutPurchases = $diffService->totalPriceWithoutPurchases();
 
         // ۸. آبونمان
         $abonmanPrice = (float) $this->rate->abonman();
@@ -81,33 +79,33 @@ class BillEngine
         );
         $details['load_factor'] = $loadFactorService->percentage();
 
-        // ۱۱. عوارض برق ۱۰٪ (Charge)
-        $adjustmentForCharge = ($this->consum->adjustment_type == 1) ? $this->consum->adjustment : 0;
-        $made16Factor = (100 - $this->rate->made16Percent()) / 100;
+        // ۱۱. عوارض برق ۱۰٪ با سرویس اختصاصی Charge
+        $chargeService = new Charge(
+            $this->consum,
+            $this->rate,
+            $niabatService,
+            $diffService,
+            $made16Service,
+            $abuseService,
+            $reactiveService,
+            $transitService,
+            $fuelService
+        );
+        $chargePrice = $chargeService->totalPrice();
 
-        $chargeBase = $niabatPriceWithoutPurchases
-            + ($diffPriceWithoutPurchases * $made16Factor)
-            + $renewablePriceWithoutPurchase
-            + $transitPrice
-            + $abusePrice
-            + $reactivePrice
-            + $fuelPrice
-            + $adjustmentForCharge;
-
-        $chargePrice = $chargeBase / 10;
-
-        // ۱۲. مالیات بر ارزش افزوده ۱۰٪ (Tax)
-        $taxBase = $niabatPrice
-            + $diffPrice
-            + $renewablePrice
-            + $fuelPrice
-            + $reactivePrice
-            + $abusePrice
-            + $abonmanPrice
-            + $adjustmentForCharge
-            - $unUsedDeduction;
-
-        $taxPrice = $taxBase / 10;
+        // ۱۲. مالیات بر ارزش افزوده ۱۰٪ با سرویس اختصاصی TaxCalculator
+        $taxService = new TaxCalculator(
+            $niabatService,
+            $diffService,
+            $made16Service,
+            $fuelService,
+            $reactiveService,
+            $abuseService,
+            $abonmanPrice,
+            $usedService,
+            $this->consum
+        );
+        $taxPrice = $taxService->totalPrice();
 
         // ۱۳. ساخت خروجی نهایی همراه با تزریق کامل سرویس‌ها
         return new BillResult(
@@ -128,9 +126,9 @@ class BillEngine
             rate:                     $this->rate,
             consum:                   $this->consum,
             purchases:                $this->purchases,
-            reactive:                 $reactiveService,    // سرویس راکتیو اضافه شد
-            loadFactor:               $loadFactorService,  // سرویس ضریب بار اضافه شد
-            customer:                 $this->customer      // مدل مشتری اضافه شد
+            reactive:                 $reactiveService,
+            loadFactor:               $loadFactorService,
+            customer:                 $this->customer
         );
     }
 }

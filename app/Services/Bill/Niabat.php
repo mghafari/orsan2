@@ -16,6 +16,7 @@ class Niabat
     {
         $deductions = $this->purchases->forNiabatDeduction();
 
+
         return [
             'mid'    => max($this->consum->mid    - $deductions['mid'], 0),
             'peak'   => max($this->consum->peak   - $deductions['peak'], 0),
