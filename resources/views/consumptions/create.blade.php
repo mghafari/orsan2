@@ -1044,6 +1044,7 @@
             let missingWarnings = [];
             if (!response.customer_id) missingWarnings.push(`شناسه قبض (${info.billId}) در لیست مشترکین یافت نشد؛ مشترک را دستی انتخاب کنید.`);
             if (!response.period_id)   missingWarnings.push(`دوره صورتحساب (${info.periodText}) در سیستم یافت نشد؛ دوره را دستی انتخاب کنید.`);
+            (response.quality_warnings || []).forEach(warning => missingWarnings.push(warning));
 
             if (missingWarnings.length > 0 && typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -1051,7 +1052,7 @@
                     title: '<span style="font-size: 15px; font-weight: 700; color: #143d2b;">ارقام استخراج شدند (نیازمند کنترل دستی)</span>',
                     html: `
                     <div class="text-start fs-12" style="direction: rtl; line-height: 1.8;">
-                        <p class="mb-2 text-success fw-bold"><i class="ri-checkbox-circle-line me-1"></i> مقادیر صورتحساب با موفقیت در فرم درج شدند.</p>
+                            <p class="mb-2 text-dark fw-bold"><i class="ri-eye-line me-1"></i> نتیجه استخراج در فرم درج شد؛ موارد زیر را با اصل قبض تطبیق دهید.</p>
                         <div class="p-2 rounded bg-warning-subtle text-dark border border-warning">
                             <ul class="mb-0 ps-3 mt-1">${missingWarnings.map(w => `<li>${w}</li>`).join('')}</ul>
                         </div>

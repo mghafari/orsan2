@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 class ConsumptionController extends Controller
 {
@@ -542,12 +543,21 @@ class ConsumptionController extends Controller
             'bill_file'      => 'required|file|mimes:pdf,jpg,jpeg,png|max:15360',
             'rendered_image' => 'nullable|file|mimes:png,jpg,jpeg|max:15360',
             'bill_type'      => 'nullable|in:energy,transit',
-            'provider'       => 'nullable|string'
+            'provider'       => 'nullable|in:gemini,openai,openrouter',
         ]);
 
         $billType  = $request->input('bill_type', 'energy');
         $driver    = $request->input('provider');
         $extractor = $driver ? $manager->driver($driver) : $manager->driver();
+        $traceId   = (string) Str::uuid();
+        $fileHash  = hash_file('sha256', $request->file('bill_file')->getRealPath());
+
+        Log::info('Bill extraction started', [
+            'trace_id' => $traceId,
+            'file_sha256' => $fileHash,
+            'bill_type' => $billType,
+            'provider' => $driver ?: 'default',
+        ]);
 
         $fileForAi = $request->hasFile('rendered_image')
             ? $request->file('rendered_image')
@@ -556,15 +566,31 @@ class ConsumptionController extends Controller
         $result = $extractor->extract($fileForAi, $billType);
 
         if (!$result['success']) {
+            Log::warning('Bill extraction failed', [
+                'trace_id' => $traceId,
+                'file_sha256' => $fileHash,
+                'bill_type' => $billType,
+                'message' => $result['message'] ?? 'Extraction failed',
+            ]);
             return response()->json([
                 'success' => false,
-                'message' => $result['message'] ?? 'خطا در پردازش صورتحساب'
+                'message' => $result['message'] ?? 'خطا در پردازش صورتحساب',
+                'trace_id' => $traceId,
             ], 422);
         }
+
+        Log::info('Bill extraction completed', [
+            'trace_id' => $traceId,
+            'file_sha256' => $fileHash,
+            'bill_type' => $billType,
+            'model' => $result['model_used'] ?? 'configured-default',
+            'warning_count' => count($result['quality_warnings'] ?? []),
+        ]);
 
         $tempPath = $request->file('bill_file')->store('temp_bills', 'public');
         $result['temp_file_path'] = $tempPath;
         $result['bill_type']      = $billType;
+        $result['trace_id']       = $traceId;
 
         return response()->json($result);
     }

@@ -12,5 +12,5 @@ interface BillExtractorInterface
      * @param UploadedFile $file
      * @return array
      */
-    public function extract(UploadedFile $file): array;
+    public function extract(UploadedFile $file, string $billType = 'energy'): array;
 }

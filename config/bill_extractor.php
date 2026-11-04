@@ -18,7 +18,7 @@ return [
         'openrouter' => [
             'api_key' => env('OPENROUTER_API_KEY'),
             'proxy'   => env('OPENROUTER_PROXY'),
-            'model'   => env('OPENROUTER_MODEL', 'google/gemini-flash-1.5'),
+            'model'   => 'google/gemini-3-flash-preview',
         ],
     ],
 ];

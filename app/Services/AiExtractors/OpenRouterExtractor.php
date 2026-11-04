@@ -135,7 +135,13 @@ class OpenRouterExtractor extends BaseExtractor
                 $cleanJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($content));
                 $data      = json_decode($cleanJson, true) ?? [];
 
-                return $this->matchEntities($data);
+                if (!is_array($data) || $data === []) {
+                    return ['success' => false, 'message' => 'پاسخ مدل خالی یا JSON نامعتبر بود؛ سند استخراج‌شده نیست.'];
+                }
+
+                $result = $this->matchEntities($data, $billType);
+                $result['model_used'] = $responseData['model'] ?? $model;
+                return $result;
             }
 
             $errorBody    = $response->json();

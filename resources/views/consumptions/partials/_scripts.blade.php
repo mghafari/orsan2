@@ -340,7 +340,9 @@
 
         $('#ai-energy-file').on('change', function() {
             if (this.files && this.files[0]) {
-                uploadBillFile(this.files[0], 'energy');
+                const file = this.files[0];
+                this.value = '';
+                uploadBillFile(file, 'energy');
             }
         });
 
@@ -350,7 +352,9 @@
 
         $('#ai-transit-file').on('change', function() {
             if (this.files && this.files[0]) {
-                uploadBillFile(this.files[0], 'transit');
+                const file = this.files[0];
+                this.value = '';
+                uploadBillFile(file, 'transit');
             }
         });
         function ensureHiddenInput(name, value) {
@@ -549,6 +553,7 @@
             let missingWarnings = [];
             if (!response.customer_id) missingWarnings.push(`شناسه قبض (${info.billId}) در لیست مشترکین یافت نشد؛ لطفاً مشترک را دستی انتخاب کنید.`);
             if (!response.period_id)   missingWarnings.push(`دوره صورتحساب (${info.periodText}) در سیستم یافت نشد؛ لطفاً دوره را دستی انتخاب کنید.`);
+            (response.quality_warnings || []).forEach(warning => missingWarnings.push(warning));
 
             if (missingWarnings.length > 0 && typeof Swal !== 'undefined') {
                 Swal.fire({
@@ -556,7 +561,7 @@
                     title: '<span style="font-size: 16px; font-weight: 700; color: #143d2b;">ارقام خوانده شدند (نیاز به انتخاب دستی)</span>',
                     html: `
                         <div class="text-start fs-12" style="direction: rtl; line-height: 1.9;">
-                            <p class="mb-2 text-success fw-bold"><i class="ri-checkbox-circle-line align-middle me-1"></i> تمامی ارقام مصارف و مبالغ مالی در فرم درج شدند.</p>
+                            <p class="mb-2 text-dark fw-bold"><i class="ri-eye-line align-middle me-1"></i> نتیجه استخراج در فرم درج شد؛ موارد زیر را با اصل قبض تطبیق دهید.</p>
                             <div class="p-2 rounded bg-warning-subtle text-dark border border-warning">
                                 <strong>موارد نیازمند بررسی:</strong>
                                 <ul class="mb-0 ps-3 mt-1">

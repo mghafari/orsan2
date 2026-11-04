@@ -10,7 +10,7 @@ class OpenAiExtractor extends BaseExtractor
 {
     public function __construct(protected array $config = []) {}
 
-    public function extract(UploadedFile $file): array
+    public function extract(UploadedFile $file, string $billType = 'energy'): array
     {
         Log::info("OpenAI extraction started");
 
@@ -65,7 +65,7 @@ class OpenAiExtractor extends BaseExtractor
                 'messages' => [
                     [
                         'role' => 'system',
-                        'content' => $this->getSystemPrompt()
+                        'content' => $this->getSystemPrompt($billType)
                     ],
                     [
                         'role' => 'user',
@@ -84,7 +84,7 @@ class OpenAiExtractor extends BaseExtractor
             if ($response->successful()) {
                 $rawJson = $response->json('choices.0.message.content');
                 $data = json_decode($rawJson, true) ?? [];
-                return $this->matchEntities($data);
+                return $this->matchEntities($data, $billType);
             }
 
             // ثبت دقیق متن خطای ارسالی از سمت سرور OpenAI در لاگ

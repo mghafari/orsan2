@@ -10,7 +10,7 @@ class GeminiExtractor extends BaseExtractor
 {
     public function __construct(protected array $config = []) {}
 
-    public function extract(UploadedFile $file): array
+    public function extract(UploadedFile $file, string $billType = 'energy'): array
     {
         // ۱. افزایش سقف زمان اجرای PHP برای پردازش‌های سنگین AI و پروکسی
         if (function_exists('set_time_limit')) {
@@ -32,7 +32,7 @@ class GeminiExtractor extends BaseExtractor
             'contents' => [
                 [
                     'parts' => [
-                        ['text' => $this->getSystemPrompt()],
+                        ['text' => $this->getSystemPrompt($billType)],
                         [
                             'inline_data' => [
                                 'mime_type' => $mimeType,
@@ -71,7 +71,7 @@ class GeminiExtractor extends BaseExtractor
                 if ($response->successful()) {
                     $rawJson = $response->json('candidates.0.content.parts.0.text');
                     $data = json_decode($rawJson, true) ?? [];
-                    return $this->matchEntities($data);
+                    return $this->matchEntities($data, $billType);
                 }
 
                 $status = $response->status();

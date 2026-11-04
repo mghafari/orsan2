@@ -72,8 +72,8 @@ class BillController extends Controller
             $rate = $bill->rate;
             $diffCalculator = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
             $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
-            $auditService = new BillAuditService();
-            $audit = $auditService->audit($bill);
+
+            $audit = app(\App\Services\Bill\BillAuditService::class)->audit($bill);
 
         } catch (RuntimeException $e) {
             return view('report.bill', [

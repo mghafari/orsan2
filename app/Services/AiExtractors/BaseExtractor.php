@@ -13,9 +13,9 @@ abstract class BaseExtractor implements BillExtractorInterface
     /**
      * تطبیق خودکار مشترک، دوره، اعتبارسنجی سند و آماده‌سازی داده‌های خرید
      */
-    protected function matchEntities(array $data): array
+    protected function matchEntities(array $data, string $requestedBillType = 'energy'): array
     {
-        $billType = $data['bill_type'] ?? 'energy';
+        $billType = $requestedBillType;
 
         // ۱. بررسی پرچم هوش مصنوعی مبنی بر نامعتبر بودن سند
         if (isset($data['is_valid_bill']) && $data['is_valid_bill'] === false) {
@@ -29,7 +29,12 @@ abstract class BaseExtractor implements BillExtractorInterface
         $rawBillId = $data['bill_identifier'] ?? null;
         $billId = !empty($rawBillId) ? $this->fixAndValidateBillIdentifier($this->normalizeIdentifier($rawBillId)) : null;
 
-        // ۲. پاک‌سازی ایمن ارقام و اجرای ممیزی ریاضی
+        $qualityWarnings = $this->qualityWarnings($data, $billType);
+
+        // نوع سند را از نوع انتخاب‌شده در فرم بگیریم؛ پاسخ مدل نباید مسیر پردازش را عوض کند.
+        $data['bill_type'] = $billType;
+
+        // ۲. پاک‌سازی ارقام
         $data = $this->cleanDataRecursive($data);
         $data = $this->auditAndCrossCheckData($data, $billType);
 
@@ -228,8 +233,88 @@ abstract class BaseExtractor implements BillExtractorInterface
             'period_id'       => $periodId,
             'extracted_year'  => $year,
             'extracted_month' => $month,
+            'quality_warnings' => $qualityWarnings,
             'data'            => $data
         ];
+    }
+
+    /**
+     * کنترل‌های غیرتغییردهنده: اختلاف را گزارش می‌کنند و عدد مدل را اصلاح نمی‌کنند.
+     */
+    protected function qualityWarnings(array $data, string $billType): array
+    {
+        $warnings = [];
+        $required = $billType === 'transit'
+            ? [
+                'شناسه قبض' => $data['bill_identifier'] ?? null,
+                'سال صورتحساب' => $data['year'] ?? null,
+                'ماه صورتحساب' => $data['month'] ?? null,
+                'نرخ ترانزیت' => $data['transit_data']['transit_rate'] ?? null,
+                'مبلغ پایه ترانزیت' => $data['transit_data']['transit_base_price'] ?? null,
+                'مالیات ترانزیت' => $data['transit_data']['transit_tax'] ?? null,
+                'بدهی ترانزیت' => $data['transit_data']['transit_debt'] ?? null,
+                'تعدیلات ترانزیت' => $data['transit_data']['transit_adjustment'] ?? null,
+                'مبلغ قابل پرداخت ترانزیت' => $data['transit_data']['transit_total_payable'] ?? null,
+            ]
+            : [
+                'شناسه قبض' => $data['bill_identifier'] ?? null,
+                'سال صورتحساب' => $data['year'] ?? null,
+                'ماه صورتحساب' => $data['month'] ?? null,
+                'قدرت قراردادی' => $data['contract_power'] ?? null,
+                'قدرت مصرفی' => $data['use_power'] ?? null,
+                'مصرف میان‌بار' => $data['all_mid_use'] ?? null,
+                'مصرف اوج‌بار' => $data['all_pik_use'] ?? $data['all_peak_use'] ?? null,
+                'مصرف کم‌بار' => $data['all_low_use'] ?? null,
+                'بدهی قبلی' => $data['debt'] ?? null,
+                'مبلغ جاری' => $data['official_financials']['current_total'] ?? null,
+                'مبلغ قابل پرداخت' => $data['official_financials']['total_payable'] ?? null,
+            ];
+
+        if ($billType === 'energy' && !array_key_exists('purchases', $data)) {
+            $warnings[] = 'فهرست خریدها در پاسخ مدل مشخص نشده است؛ جدول خریدهای قبض را دستی بررسی کنید.';
+        }
+
+        foreach ($required as $label => $value) {
+            if ($value === null || $value === '') {
+                $warnings[] = "مقدار «{$label}» خوانده نشد؛ پیش از ثبت آن را با قبض تطبیق دهید.";
+            }
+        }
+
+        if ($billType === 'transit') {
+            $td = $data['transit_data'] ?? [];
+            $parts = [
+                $td['transit_base_price'] ?? null,
+                $td['transit_tax'] ?? null,
+                $td['transit_debt'] ?? null,
+                $td['transit_adjustment'] ?? null,
+            ];
+            $payable = $td['transit_total_payable'] ?? null;
+            if ($payable !== null && !in_array(null, $parts, true)) {
+                $sum = array_sum(array_map(fn ($value) => (float) $this->cleanNumber($value), $parts));
+                $amount = (float) $this->cleanNumber($payable);
+                if (abs($sum - $amount) > max(1000, abs($amount) * 0.005)) {
+                    $warnings[] = 'جمع مبلغ پایه، مالیات، بدهی و تعدیلات ترانزیت با مبلغ قابل پرداخت هم‌خوان نیست.';
+                }
+            }
+        } else {
+            $fin = $data['official_financials'] ?? [];
+            $current = $fin['current_total'] ?? null;
+            $debt = $data['debt'] ?? null;
+            $payable = $fin['total_payable'] ?? null;
+            if ($current !== null && $debt !== null && $payable !== null) {
+                $sum = (float) $this->cleanNumber($current) + (float) $this->cleanNumber($debt);
+                $amount = (float) $this->cleanNumber($payable);
+                if (abs($sum - $amount) > max(1000, abs($amount) * 0.005)) {
+                    $warnings[] = 'جمع مبلغ جاری و بدهی قبلی با مبلغ قابل پرداخت صورتحساب هم‌خوان نیست.';
+                }
+            }
+        }
+
+        if (isset($data['bill_type']) && $data['bill_type'] !== $billType) {
+            $warnings[] = 'نوع صورتحساب تشخیص‌داده‌شده با نوع انتخاب‌شده در فرم متفاوت است.';
+        }
+
+        return array_values(array_unique($warnings));
     }
 
     /**
@@ -237,40 +322,7 @@ abstract class BaseExtractor implements BillExtractorInterface
      */
     protected function auditAndCrossCheckData(array $data, string $billType): array
     {
-        if ($billType === 'transit') {
-            if (isset($data['transit_data']) && is_array($data['transit_data'])) {
-                $td = &$data['transit_data'];
-                // بررسی صحت بهای خالص ترانزیت
-                $kwh  = (float) ($td['transit_kwh'] ?? 0);
-                $rate = (float) ($td['transit_rate'] ?? 0);
-                if ($kwh > 0 && $rate > 0 && empty($td['transit_base_price'])) {
-                    $td['transit_base_price'] = round($kwh * $rate);
-                }
-            }
-            return $data;
-        }
-
-        // ممیزی مقادیر صورتحساب انرژی
-        if (isset($data['official_financials']) && is_array($data['official_financials'])) {
-            $fin = &$data['official_financials'];
-
-            $mid  = (float) ($data['all_mid_use'] ?? 0);
-            $peak = (float) ($data['all_pik_use'] ?? 0);
-            $low  = (float) ($data['all_low_use'] ?? 0);
-            $totalActive = $mid + $peak + $low;
-
-            // رفع باگ حذف صفرهای ریال در مبالغ کل (اگر کمتر از ۱۰۰ هزار ریال برای مصارف صنعتی خوانده شده باشد)
-            if (isset($fin['total_payable']) && $fin['total_payable'] > 0 && $fin['total_payable'] < 100000 && $totalActive > 500) {
-                $fin['total_payable'] *= 10;
-            }
-
-            // اگر صورتحساب جاری خالی بود اما قابل پرداخت درج شده بود
-            if (empty($fin['current_total']) && !empty($fin['total_payable'])) {
-                $debt = (float) ($data['debt'] ?? 0);
-                $fin['current_total'] = max(0, $fin['total_payable'] - $debt);
-            }
-        }
-
+        // مبالغ ناقص را حدس نمی‌زنیم و ارقام استخراج‌شده را خودکار مقیاس نمی‌کنیم.
         return $data;
     }
 
@@ -406,23 +458,24 @@ abstract class BaseExtractor implements BillExtractorInterface
             return <<<PROMPT
 شما یک سیستم حسابرسی فوق‌دقیق برای تحلیل «صورتحساب ترانزیت (حق‌العمل عبور برق)» در شبکه برق ایران هستید.
 خروجی شما باید منحصراً یک شیء استاندارد JSON مطابق ساختار زیر باشد و هیچ متن مقدمه یا موخره‌ای نباید در خروجی درج شود:
+اگر مقدار در سند واقعاً صفر است عدد 0 برگردانید؛ اگر ناخوانا، غایب یا نامطمئن است null برگردانید. برای پر کردن فیلد نامطمئن هرگز حدس نزنید.
 
 {
   "is_valid_bill": true,
   "invalid_reason": null,
   "bill_type": "transit",
   "bill_identifier": "شناسه قبض یا شناسه پرداخت",
-  "year": 1404,
-  "month": 4,
+  "year": null,
+  "month": null,
   "transit_data": {
     "bill_number": "شماره صورتحساب ترانزیت",
-    "transit_kwh": 0,
-    "transit_rate": 0,
-    "transit_base_price": 0,
-    "transit_tax": 0,
-    "transit_debt": 0,
-    "transit_adjustment": 0,
-    "transit_total_payable": 0
+    "transit_kwh": null,
+    "transit_rate": null,
+    "transit_base_price": null,
+    "transit_tax": null,
+    "transit_debt": null,
+    "transit_adjustment": null,
+    "transit_total_payable": null
   }
 }
 PROMPT;
@@ -431,6 +484,7 @@ PROMPT;
         return <<<PROMPT
 شما یک ممیز و تحلیل‌گر ارشد قبوض و صورتحساب‌های برق صنعتی (برق منطقه‌ای و توزیع نیروی برق) در ایران هستید.
 وظیفه شما استخراج مو به مو و فوق‌دقیق فیلدها از تصویر سند بدون هیچ‌گونه خطا، حدس زدن ارقام یا تولید توضیحات است. خروجی باید صرفاً یک شیء JSON استاندارد بدون تگ‌های Markdown باشد.
+اگر مقدار در سند واقعاً صفر است عدد 0 برگردانید؛ اگر ناخوانا، غایب یا نامطمئن است null برگردانید. برای پر کردن فیلد نامطمئن هرگز حدس نزنید.
 
 قوانین حیاتی استخراج اطلاعات پایه:
 ۱. شناسه قبض (bill_identifier):
@@ -442,27 +496,27 @@ PROMPT;
 - اگر برای جمعه رقمی درج نشده یا ستون جمعه وجود ندارد، all_friday_use را صفر (0) بگذارید.
 
 ۳. توان و دیماند:
-- contract_power: قدرت قراردادی (kW)[cite: 1].
-- use_power: قدرت مصرفی یا ماکزیمم دیماند ثبتی کنتور (kW)[cite: 1].
+- contract_power: قدرت قراردادی (kW).
+- use_power: قدرت مصرفی یا ماکزیمم دیماند ثبتی کنتور (kW).
 
 ۴. قوانین استخراج جدول خریدها و معاملات (purchases) - بسیار حیاتی:
 در قبوض برق منطقه‌ای و توزیع، جدول «مابه‌التفاوت اجرای مقررات» یا «معاملات خارج از بازار» معمولاً به دو شکل چاپ می‌شود:
 
 حالت الف) جدول ستونی (بسیار رایج در شرکت‌های برق منطقه‌ای):
-- ستون‌های جدول شامل انواع قرارداد است (مثلاً: «انرژی خریداری شده از بورس»، «خریدهای قانون جهش تولید / ماده ۱۶»، «انرژی خریداری شده از دو جانبه»، «انرژی تامین شده توسط شرکت»، «برق تضمینی» و...)[cite: 1].
-- سطرهای جدول شامل بازه‌های مصرفی است («میان‌باری»، «اوج‌بار»، «کم‌باری»)[cite: 1].
+- ستون‌های جدول شامل انواع قرارداد است (مثلاً: «انرژی خریداری شده از بورس»، «خریدهای قانون جهش تولید / ماده ۱۶»، «انرژی خریداری شده از دو جانبه»، «انرژی تامین شده توسط شرکت»، «برق تضمینی» و...).
+- سطرهای جدول شامل بازه‌های مصرفی است («میان‌باری»، «اوج‌بار»، «کم‌باری»).
 * نحوه استخراج در این حالت:
-  ۱. فقط ستون‌هایی را استخراج کنید که مربوط به خرید معامله واقعی هستند و جمع کل ارقام آن‌ها بزرگتر از صفر (> 0) است[cite: 1].
-  ۲. به ازای هر ستون دارای مقدار، دقیقاً «یک آبجکت» در آرایه purchases بسازید[cite: 1].
-  ۳. مقادیر سطرهای میان‌باری، اوج‌بار و کم‌باری همان ستون را در فیلدهای mid_usage، peak_usage و low_usage قرار دهید[cite: 1].
-  ۴. ستون‌های «انرژی تامین شده توسط شرکت»، «مصرف کل»، «مصرف مشمول» یا ستون‌هایی که تمام سطرهای آن‌ها خالی/خط‌تیره است را هرگز به عنوان خرید استخراج نکنید[cite: 1].
+  ۱. فقط ستون‌هایی را استخراج کنید که مربوط به خرید معامله واقعی هستند و جمع کل ارقام آن‌ها بزرگتر از صفر (> 0) است.
+  ۲. به ازای هر ستون دارای مقدار، دقیقاً «یک آبجکت» در آرایه purchases بسازید.
+  ۳. مقادیر سطرهای میان‌باری، اوج‌بار و کم‌باری همان ستون را در فیلدهای mid_usage، peak_usage و low_usage قرار دهید.
+  ۴. ستون‌های «انرژی تامین شده توسط شرکت»، «مصرف کل»، «مصرف مشمول» یا ستون‌هایی که تمام سطرهای آن‌ها خالی/خط‌تیره است را هرگز به عنوان خرید استخراج نکنید.
 
 حالت ب) جدول سطری:
 - هر سطر یک قرارداد مجزا (دوجانبه، بورس و...) است و ستون‌ها شامل میان‌بار، اوج‌بار و کم‌بار هستند. در این حالت نیز هر سطر معامله معتبر یک آبجکت در purchases خواهد بود.
 
 کدهای نوع قرارداد (type):
-- خرید از بورس سبز / قانون جهش تولید دانش‌بنیان / ماده ۱۶ => عدد 3[cite: 1]
-- خرید از بورس انرژی عادی => عدد 2[cite: 1]
+- خرید از بورس سبز / قانون جهش تولید دانش‌بنیان / ماده ۱۶ => عدد 3
+- خرید از بورس انرژی عادی => عدد 2
 - قرارداد دوجانبه => عدد 1
 - انرژی تجدیدپذیر تحت مالکیت سرمایه‌گذار => عدد 4
 - انرژی تجدیدپذیر غیر تحت مالکیت => عدد 5
@@ -480,46 +534,46 @@ PROMPT;
   "bill_identifier": "شناسه قبض عددی دقیق",
   "bill_serial": "شماره صورتحساب یا سریال",
   "meter_number": "شماره بدنه یا سریال کنتور",
-  "year": 1404,
-  "month": 4,
-  "contract_power": 0,
-  "use_power": 0,
-  "all_mid_use": 0,
-  "all_pik_use": 0,
-  "all_low_use": 0,
-  "all_friday_use": 0,
-  "reactive_use": 0,
-  "debt": 0,
-  "adjustment": 0,
+  "year": null,
+  "month": null,
+  "contract_power": null,
+  "use_power": null,
+  "all_mid_use": null,
+  "all_pik_use": null,
+  "all_low_use": null,
+  "all_friday_use": null,
+  "reactive_use": null,
+  "debt": null,
+  "adjustment": null,
   "purchases": [
     {
       "type": 2,
       "title": "انرژی خریداری شده از بورس",
-      "mid_usage": 0,
-      "peak_usage": 0,
-      "low_usage": 0,
-      "friday_usage": 0,
-      "mid_rate": 0,
-      "peak_rate": 0,
-      "low_rate": 0,
-      "friday_rate": 0,
+      "mid_usage": null,
+      "peak_usage": null,
+      "low_usage": null,
+      "friday_usage": null,
+      "mid_rate": null,
+      "peak_rate": null,
+      "low_rate": null,
+      "friday_rate": null,
       "description": "خرید از بورس انرژی"
     }
   ],
   "official_financials": {
     "bill_number": "شماره صورتحساب",
-    "energy_price": 0,
-    "difference_price": 0,
-    "renewable_price": 0,
-    "fuel_price": 0,
-    "abonman": 0,
-    "reactive_price": 0,
-    "abuse_power_price": 0,
-    "tax": 0,
-    "charge": 0,
-    "unused_deduction": 0,
-    "current_total": 0,
-    "total_payable": 0
+    "energy_price": null,
+    "difference_price": null,
+    "renewable_price": null,
+    "fuel_price": null,
+    "abonman": null,
+    "reactive_price": null,
+    "abuse_power_price": null,
+    "tax": null,
+    "charge": null,
+    "unused_deduction": null,
+    "current_total": null,
+    "total_payable": null
   }
 }
 PROMPT;
