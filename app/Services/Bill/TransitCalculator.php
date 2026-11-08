@@ -4,65 +4,91 @@ namespace App\Services\Bill;
 
 class TransitCalculator
 {
+    protected float $taxPercent;
+    public float $transitRate;
+    protected mixed $consumption;
+    protected int $dayCount;
+
+    public function __construct(mixed $rate, mixed $consumption)
+    {
+        $this->taxPercent   = (float) ($rate->rate['tax_percent'] ?? 10);
+        $this->transitRate  = (float) $rate->transitRate();
+        $this->consumption  = $consumption;
+        $this->dayCount     = (int) $rate->dayCount();
+    }
+
     /**
-     * Create a new class instance.
+     * بهای خالص ترانزیت دوره جاری (ریال)
      */
-    protected $dayCount;
-    public $transitRate;
-    protected $consumption;
-    protected $taxPercent;
-
-    public function __construct($rate, $consumption)
+    public function price(): float
     {
-    $this->taxPercent=$rate->rate['tax_percent']?? 10;
-        $this->transitRate=$rate->transitRate();
-        $this->consumption=$consumption;
-        $this->dayCount=$rate->dayCount();
-
-        //
-    }
-    public function price()
-    {
-        return $this->rate()*$this->amountCalculate();
-
-
+        return (float) ($this->rate() * $this->amountCalculate());
     }
 
-    public function priceWithTax()
+    /**
+     * مبنای محاسبه کیلووات مشمول ترانزیت
+     */
+    public function amountCalculate(): float
     {
-        return $this->price() * (1 + $this->taxPercent / 100);
-    }
+        $contractPower = (float) ($this->consumption->contractPower ?? 0);
+        $usePower      = (float) ($this->consumption->usePower ?? 0);
 
-    public function tax()
-    {
-        $price = $this->price();
-        $taxPercent = (float) $this->taxPercent;
-
-        return ($taxPercent / 100) * $price;
-    }
-
-
-    public function amountCalculate()
-    {
-
-            $power = max($this->consumption->contractPower ,$this->consumption->usePower);
-
-
-        if ($this->consumption->contractPower < 5000) {
-            $power = $this->consumption->usePower;
-
+        if ($contractPower < 5000) {
+            return $usePower;
         }
-        return $power;
 
-
+        return max($contractPower, $usePower);
     }
 
-    public function rate()
+    /**
+     * نرخ روزانه تعدیل‌شده ترانزیت بر حسب تعداد روزهای دوره
+     */
+    public function rate(): float
     {
-        if ($this->dayCount != 30) {
-            $this->transitRate = ($this->transitRate * $this->dayCount) / 30;
+        if ($this->dayCount !== 30 && $this->dayCount > 0) {
+            return ($this->transitRate * $this->dayCount) / 30;
         }
+
         return $this->transitRate;
+    }
 
+    /**
+     * مبلغ تعدیلات فاکتور ترانزیت (ریال)
+     */
+    public function adjustment(): float
+    {
+        return (float) ($this->consumption->transit_adjustment ?? 0);
+    }
+
+    /**
+     * مالیات بر ارزش افزوده و عوارض ترانزیت (۱۰٪)
+     * با احتساب شمول تعدیل در صورت فعال بودن adjustment_type
+     */
+    public function tax(): float
+    {
+        $base = $this->price();
+
+        if ((int) ($this->consumption->adjustment_type ?? 0) === 1) {
+            $base += $this->adjustment();
+
+        }
+
+        return round(($this->taxPercent / 100) * max(0, $base));
+    }
+
+    /**
+     * کل مبلغ قابل پرداخت فاکتور ترانزیت (خالص + مالیات + تعدیلات)
+     */
+    public function totalPrice(): float
+    {
+        return (float) ($this->price() + $this->tax() + $this->adjustment());
+    }
+
+    /**
+     * درصد مالیات اعمال‌شده
+     */
+    public function taxPercent(): float
+    {
+        return $this->taxPercent;
     }
 }

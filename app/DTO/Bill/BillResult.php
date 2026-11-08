@@ -1,37 +1,50 @@
 <?php
 
 namespace App\DTO\Bill;
+use App\Services\Bill\TransitCalculator;
 
-use App\Services\Bill\LoadFactor;
-use App\Services\Bill\PurchasesBag;
-use App\Services\Bill\Rate;
-use App\Services\Bill\Reactive;
-use App\ValueObjects\ConsumData;
 
 class BillResult
 {
     public function __construct(
-        public readonly float $niabatPrice,
-        public readonly float $differencePrice,
-        public readonly float $renewablePrice,
-        public readonly float $powerPlantFuelPrice,
-        public readonly float $reactivePrice,
-        public readonly float $abuseOfPowerPrice,
-        public readonly float $abonmanPrice,
-        public readonly float $transitPrice,
-        public readonly float $unUsedPurchaseDeduction,
-        public readonly float $chargePrice,
-        public readonly float $taxPrice,
-        public readonly float $debt,
-        public readonly float $adjustment,
-        public readonly array $details = [],
-        public readonly ?Rate $rate = null,
-        public readonly ?ConsumData $consum = null,
-        public readonly ?PurchasesBag $purchases = null,
-        public readonly ?Reactive $reactive = null,
-        public readonly ?LoadFactor $loadFactor = null,
-        public readonly mixed $customer = null
+        public float $niabatPrice,
+        public float $differencePrice,
+        public float $renewablePrice,
+        public float $powerPlantFuelPrice,
+        public float $reactivePrice,
+        public float $abuseOfPowerPrice,
+        public float $abonmanPrice,
+        public float $transitPrice,
+        public float $unUsedPurchaseDeduction,
+        public float $chargePrice,
+        public float $taxPrice,
+        public float $debt,
+        public float $adjustment,
+        public array $details,
+        public mixed $rate,
+        public mixed $consum,
+        public mixed $purchases,
+        public mixed $reactive,
+        public mixed $loadFactor,
+        public mixed $customer = null,
+        public ?TransitCalculator $transit = null
     ) {}
+
+    /**
+     * مبلغ مالیات ترانزیت
+     */
+    public function transitTax(): float
+    {
+        return $this->transit ? $this->transit->tax() : 0.0;
+    }
+
+    /**
+     * کل بهای پرداختی ترانزیت (خالص + مالیات + تعدیلات)
+     */
+    public function transitTotalPrice(): float
+    {
+        return $this->transit ? $this->transit->totalPrice() : $this->transitPrice;
+    }
 
     // =========================================================================
     // ۱. مبالغ مالی صورتحساب

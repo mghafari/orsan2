@@ -26,7 +26,9 @@ class Consumption extends Model
         'energy_bill_file',
         'transit_bill_file',
         'official_bill_data',
-        'is_locked'
+        'transit_adjustment',
+        'is_locked',
+        'apply_abuse_penalty'
     ];
 
     protected $casts = [
@@ -38,9 +40,14 @@ class Consumption extends Model
         'contract_power'     => 'decimal:3',
         'use_power'          => 'decimal:3',
         'debt'               => 'decimal:0',
+        'transit_adjustment' => 'decimal:0',
         'adjustment'         => 'decimal:0',
         'adjustment_type'    => 'boolean',
         'is_locked'          => 'boolean',
+
+            'apply_abuse_penalty' => 'boolean',
+
+
         'official_bill_data' => 'array', // تبدیل خودکار جیسون به آرایه PHP
     ];
 

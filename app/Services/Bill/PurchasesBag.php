@@ -226,19 +226,53 @@ class PurchasesBag
      * خریدهای معاف از عوارض سوخت نیروگاهی (بند هـ تبصره ۱۴)
      * (تجدیدپذیرها، طرح‌های حمایتی قطع‌نشو و گواهی‌های صرفه‌جویی)
      */
-    public function exemptFromFuel(): float
+    public function exemptFromFuel($consumption = null): float
     {
-        $types = [
-            Purchase::TYPE_GREEN_BOURSE,
-            Purchase::TYPE_RENEWABLE_INVESTOR,
-            Purchase::TYPE_RENEWABLE_NON_OWNED,
-            Purchase::TYPE_CUT_IMMUNE,
-            Purchase::TYPE_SAVING_CERTIFICATE,
+        // ۱. استثنا کردن قراردادهای دوجانبه و بورس انرژی مرسوم
+        $excludedTypes = [
+            Purchase::TYPE_BILATERAL,     // قراردادهای دوجانبه
+            Purchase::TYPE_BOURSE,        // بورس انرژی فیزیکی
         ];
 
-        return (float) $this->items->whereIn('type', $types)->sum(function ($p) {
-            return method_exists($p, 'total') ? $p->total() : ($p->mid + $p->peak + $p->low + $p->friday);
+        // ۲. فیلتر قراردادهای مشمول معافیت
+        $exemptPurchases = $this->items->reject(function ($p) use ($excludedTypes) {
+            return in_array((int) $p->type, $excludedTypes, true);
         });
+
+
+
+        if ($exemptPurchases->isEmpty()) {
+            return 0.0;
+        }
+
+        // ۳. اگر شیء مصرف ارسال نشده باشد، کل حجم خریداری‌شده این دسته محاسبه می‌شود
+        if (!$consumption) {
+            return (float) $exemptPurchases->sum(function ($p) {
+                return method_exists($p, 'total')
+                    ? (float) $p->total()
+                    : (float) (($p->mid ?? 0) + ($p->peak ?? 0) + ($p->low ?? 0) + ($p->friday ?? 0));
+            });
+        }
+
+        // ۴. اعمال قید مهم: سقف معافیت دقیقاً برابر با میزان مصرف واقعی در هر بازه است
+        $cMid    = (float) ($consumption->mid ?? $consumption->all_mid_use ?? 0);
+        $cPeak   = (float) ($consumption->peak ?? $consumption->all_pik_use ?? 0);
+        $cLow    = (float) ($consumption->low ?? $consumption->all_low_use ?? 0);
+        $cFriday = (float) ($consumption->friday ?? $consumption->all_friday_use ?? 0);
+
+        // مجموع خریدهای مشمول معافیت به تفکیک بازه
+        $buyMid    = (float) $exemptPurchases->sum(fn($p) => $p->mid ?? $p->mid_usage ?? 0);
+        $buyPeak   = (float) $exemptPurchases->sum(fn($p) => $p->peak ?? $p->peak_usage ?? 0);
+        $buyLow    = (float) $exemptPurchases->sum(fn($p) => $p->low ?? $p->low_usage ?? 0);
+        $buyFriday = (float) $exemptPurchases->sum(fn($p) => $p->friday ?? $p->friday_usage ?? 0);
+
+        // محاسبه حداقلِ (خرید، مصرف واقعی) در هر پله زمانی برای کسر بخش مصرف‌نشده
+        $usedMid    = min($cMid, $buyMid);
+        $usedPeak   = min($cPeak, $buyPeak);
+        $usedLow    = min($cLow, $buyLow);
+        $usedFriday = min($cFriday, $buyFriday);
+
+        return (float) ($usedMid + $usedPeak + $usedLow + $usedFriday);
     }
 
     /**

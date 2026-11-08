@@ -16,7 +16,9 @@ class ConsumData
         public readonly float $reactive,
         public readonly int $adjustment_type = 0,
         public readonly float $adjustment = 0,
+        public readonly float $transit_adjustment = 0,
         public readonly float $debt = 0,
+        public readonly bool $apply_abuse_penalty = true,
     ) {}
 
     /**
@@ -91,16 +93,18 @@ class ConsumData
     public static function fromModel(ConsumptionModel $model): self
     {
         return new self(
-            mid:             (float) ($model->all_mid_use ?? 0),
-            peak:            (float) ($model->all_pik_use ?? 0),
-            low:             (float) ($model->all_low_use ?? 0),
-            friday:          (float) ($model->all_friday_use ?? 0),
-            usePower:        (float) ($model->use_power ?? 0),
-            contractPower:   (float) ($model->contract_power ?? 0),
-            reactive:        (float) ($model->reactive_use ?? 0),
-            adjustment_type: (int)   ($model->adjustment_type ?? 0),
-            adjustment:      (float) ($model->adjustment ?? 0),
-            debt:            (float) ($model->debt ?? 0),
+            mid:                 (float) ($model->all_mid_use ?? 0),
+            peak:                (float) ($model->all_pik_use ?? 0),
+            low:                 (float) ($model->all_low_use ?? 0),
+            friday:              (float) ($model->all_friday_use ?? 0),
+            usePower:            (float) ($model->use_power ?? 0),
+            contractPower:       (float) ($model->contract_power ?? 0),
+            reactive:            (float) ($model->reactive_use ?? 0),
+            adjustment_type:     (int)   ($model->adjustment_type ?? 0),
+            adjustment:          (float) ($model->adjustment ?? 0),
+            transit_adjustment:  (float) ($model->transit_adjustment ?? 0),
+            debt:                (float) ($model->debt ?? 0),
+            apply_abuse_penalty: (bool)  ($model->apply_abuse_penalty ?? true),
         );
     }
 
@@ -110,33 +114,37 @@ class ConsumData
     public static function fromArray(array $array): self
     {
         return new self(
-            mid:             (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
-            peak:            (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
-            low:             (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
-            friday:          (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
-            usePower:        (float) ($array['usePower'] ?? $array['use_power'] ?? 0),
-            contractPower:   (float) ($array['contractPower'] ?? $array['contract_power'] ?? 0),
-            reactive:        (float) ($array['reactive'] ?? $array['reactive_use'] ?? 0),
-            adjustment_type: (int)   ($array['adjustment_type'] ?? 0),
-            adjustment:      (float) ($array['adjustment'] ?? 0),
-            debt:            (float) ($array['debt'] ?? 0),
+            mid:                 (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
+            peak:                (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
+            low:                 (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
+            friday:              (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
+            usePower:            (float) ($array['usePower'] ?? $array['use_power'] ?? 0),
+            contractPower:       (float) ($array['contractPower'] ?? $array['contract_power'] ?? 0),
+            reactive:            (float) ($array['reactive'] ?? $array['reactive_use'] ?? 0),
+            adjustment_type:     (int)   ($array['adjustment_type'] ?? 0),
+            adjustment:          (float) ($array['adjustment'] ?? 0),
+            transit_adjustment:  (float) ($array['transit_adjustment'] ?? 0),
+            debt:                (float) ($array['debt'] ?? 0),
+            apply_abuse_penalty: (bool)  ($array['apply_abuse_penalty'] ?? true),
         );
     }
 
     public function toArray(): array
     {
         return [
-            'mid'             => $this->mid,
-            'peak'            => $this->peak,
-            'low'             => $this->low,
-            'friday'          => $this->friday,
-            'usePower'        => $this->usePower,
-            'contractPower'   => $this->contractPower,
-            'reactive'        => $this->reactive,
-            'total'           => $this->total(),
-            'adjustment_type' => $this->adjustment_type,
-            'adjustment'      => $this->adjustment,
-            'debt'            => $this->debt,
+            'mid'                 => $this->mid,
+            'peak'                => $this->peak,
+            'low'                 => $this->low,
+            'friday'              => $this->friday,
+            'usePower'            => $this->usePower,
+            'contractPower'       => $this->contractPower,
+            'reactive'            => $this->reactive,
+            'total'               => $this->total(),
+            'adjustment_type'     => $this->adjustment_type,
+            'adjustment'          => $this->adjustment,
+            'transit_adjustment'  => $this->transit_adjustment,
+            'debt'                => $this->debt,
+            'apply_abuse_penalty' => $this->apply_abuse_penalty,
         ];
     }
 }

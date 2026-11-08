@@ -40,6 +40,7 @@
             transition: all 0.2s ease-in-out;
         }
         .ai-glow-fade { transition: all 1.2s ease; }
+        .fs-10 { font-size: 10px !important; }
         .fs-11 { font-size: 11px !important; }
         .fs-12 { font-size: 12px !important; }
         .fs-13 { font-size: 13px !important; }
@@ -102,6 +103,16 @@
         .pulse-dot.idle { background-color: #94a3b8; }
         .pulse-dot.success { background-color: #10b981; }
         .pulse-dot.processing { background-color: #3b82f6; }
+
+        .ai-loading-skeleton {
+            background: linear-gradient(90deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.1) 100%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
     </style>
 @endpush
 
@@ -125,9 +136,11 @@
             </div>
         @endif
 
+        {{-- اینپوت‌های مخفی فایل هوش مصنوعی --}}
         <input type="file" id="ai-energy-file" class="d-none" accept=".pdf,.png,.jpg,.jpeg">
         <input type="file" id="ai-transit-file" class="d-none" accept=".pdf,.png,.jpg,.jpeg">
 
+        {{-- ناوبری ۳ مرحله‌ای --}}
         <ul class="nav nav-pills nav-justified wizard-steps gap-2 mb-4" id="wizardTabs" role="tablist">
             <li class="nav-item">
                 <button class="nav-link active" id="step1-tab" data-bs-toggle="pill" data-bs-target="#step1-content" type="button">
@@ -149,6 +162,7 @@
             </li>
         </ul>
 
+        {{-- فرم اصلی ویرایش --}}
         <form action="{{ route('consumptions.update', $consumption->id) }}" method="POST" id="consumption-form" enctype="multipart/form-data" novalidate>
             @csrf
             @method('PUT')
@@ -160,14 +174,14 @@
 
             <div class="tab-content" id="wizardTabContent">
 
-                {{-- مرحله ۱ --}}
+                {{-- مرحله ۱: اسناد و اطلاعات پایه --}}
                 <div class="tab-pane fade show active" id="step1-content" role="tabpanel">
                     <div class="card border-0 shadow-sm mb-4">
                         <div class="card-header bg-white py-3 border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom">
                             <div class="d-flex align-items-center gap-2">
-                            <span class="avatar avatar-sm rounded-3 bg-dark text-white d-inline-flex align-items-center justify-content-center" style="background: #143d2b !important;">
-                                <i class="ri-sparkling-fill fs-14 text-warning"></i>
-                            </span>
+                                <span class="avatar avatar-sm rounded-3 bg-dark text-white d-inline-flex align-items-center justify-content-center" style="background: #143d2b !important;">
+                                    <i class="ri-sparkling-fill fs-14 text-warning"></i>
+                                </span>
                                 <div>
                                     <h6 class="fw-bold mb-0 text-dark fs-13">موتور پردازش و هوش مصنوعی اسناد برق</h6>
                                     <span class="text-muted fs-11">در صورت نیاز می‌توانید سند جدید بارگذاری نمایید تا ارقام جایگزین شوند</span>
@@ -198,14 +212,17 @@
                                                 </div>
                                             </div>
                                             <span class="status-pill bg-light text-secondary border" id="energy-status-badge">
-                                            <span class="pulse-dot {{ $energyBill ? 'success' : 'idle' }}" id="energy-dot"></span>
-                                            <span id="energy-status-text">{{ $energyBill ? 'سند ثبت شده دارد' : 'آماده بارگذاری' }}</span>
-                                        </span>
+                                                <span class="pulse-dot {{ $energyBill ? 'success' : 'idle' }}" id="energy-dot"></span>
+                                                <span id="energy-status-text">{{ $energyBill ? 'سند ثبت شده دارد' : 'آماده بارگذاری' }}</span>
+                                            </span>
                                         </div>
                                         <button type="button" class="btn-extractor-action btn-energy-gradient" id="btn-trigger-energy">
                                             <i class="ri-cpu-line fs-16"></i>
                                             <span id="energy-btn-text">بارگذاری مجدد و استخراج قبض انرژی</span>
                                         </button>
+                                        <div class="progress mt-2 d-none" id="ai-energy-prog-bar" style="height: 4px;">
+                                            <div class="progress-bar bg-success ai-loading-skeleton" style="width: 100%"></div>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -222,14 +239,17 @@
                                                 </div>
                                             </div>
                                             <span class="status-pill bg-light text-secondary border" id="transit-status-badge">
-                                            <span class="pulse-dot {{ $transitBill ? 'success' : 'idle' }}" id="transit-dot"></span>
-                                            <span id="transit-status-text">{{ $transitBill ? 'سند ثبت شده دارد' : 'آماده بارگذاری' }}</span>
-                                        </span>
+                                                <span class="pulse-dot {{ $transitBill ? 'success' : 'idle' }}" id="transit-dot"></span>
+                                                <span id="transit-status-text">{{ $transitBill ? 'سند ثبت شده دارد' : 'آماده بارگذاری' }}</span>
+                                            </span>
                                         </div>
                                         <button type="button" class="btn-extractor-action btn-transit-gradient" id="btn-trigger-transit">
                                             <i class="ri-cpu-line fs-16"></i>
                                             <span id="transit-btn-text">بارگذاری مجدد و استخراج ترانزیت</span>
                                         </button>
+                                        <div class="progress mt-2 d-none" id="ai-transit-prog-bar" style="height: 4px;">
+                                            <div class="progress-bar bg-warning ai-loading-skeleton" style="width: 100%"></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -283,8 +303,8 @@
                                     </div>
                                     @if($energyBill && $energyBill->file_path)
                                         <span class="fs-11 text-success d-block mt-1">
-            <i class="ri-checkbox-circle-fill me-1"></i> فایل در آرشیو ثبت است (مسیر: {{ basename($energyBill->file_path) }})
-        </span>
+                                            <i class="ri-checkbox-circle-fill me-1"></i> فایل در آرشیو ثبت است (مسیر: {{ basename($energyBill->file_path) }})
+                                        </span>
                                     @endif
                                 </div>
 
@@ -303,9 +323,28 @@
                                     </div>
                                     @if($transitBill && $transitBill->file_path)
                                         <span class="fs-11 text-warning-emphasis d-block mt-1">
-            <i class="ri-checkbox-circle-fill me-1"></i> فایل در آرشیو ثبت است (مسیر: {{ basename($transitBill->file_path) }})
-        </span>
+                                            <i class="ri-checkbox-circle-fill me-1"></i> فایل در آرشیو ثبت است (مسیر: {{ basename($transitBill->file_path) }})
+                                        </span>
                                     @endif
+                                </div>
+
+                                {{-- سوییچ تنظیم شمول تعدیل در مالیات و عوارض --}}
+                                <div class="col-md-12 mt-3 pt-3 border-top">
+                                    <div class="form-check form-switch d-flex align-items-center gap-2">
+                                        <input class="form-check-input ms-0" type="checkbox" role="switch"
+                                               name="adjustment_type" id="adjustment_type" value="1"
+                                               {{ old('adjustment_type', $consumption->adjustment_type ? '1' : '0') == '1' ? 'checked' : '' }}
+                                               style="cursor: pointer; width: 2.5em; height: 1.3em;">
+                                        <label class="form-check-label fs-13 fw-semibold text-dark me-2" for="adjustment_type" style="cursor: pointer;">
+                                            محاسبه تعدیل بهای برق در عوارض و مالیات ارزش افزوده
+                                        </label>
+                                        <span class="badge bg-light text-muted border fs-11">
+                                            پیش‌فرض: فعال (تعدیل دوره مشمول مالیات و عوارض می‌شود)
+                                        </span>
+                                    </div>
+                                    <span class="fs-11 text-muted d-block mt-1">
+                                        در صورتی که تیک فعال باشد، مبلغ تعدیل صورتحساب قبل از محاسبه مالیات و عوارض لحاظ می‌گردد؛ در غیر این‌صورت به انتهای صورتحساب منتقل خواهد شد.
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -318,7 +357,7 @@
                     </div>
                 </div>
 
-                {{-- مرحله ۲ --}}
+                {{-- مرحله ۲: مصارف فیزیکی و ردیف‌های خرید --}}
                 <div class="tab-pane fade" id="step2-content" role="tabpanel">
                     <div class="card border-0 shadow-sm mb-4">
                         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
@@ -369,6 +408,12 @@
                                     <label class="form-label fs-12 mb-1">تعدیلات صورتحساب انرژی (ریال)</label>
                                     <input type="text" inputmode="decimal" name="adjustment" class="form-control number-format" value="{{ old('adjustment', $consumption->adjustment) }}" dir="ltr">
                                 </div>
+
+                                {{-- فیلد جدید تعدیلات ترانزیت --}}
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="form-label fs-12 mb-1">تعدیلات فاکتور ترانزیت (ریال)</label>
+                                    <input type="text" inputmode="decimal" name="transit_adjustment" class="form-control number-format" value="{{ old('transit_adjustment', $consumption->transit_adjustment ?? 0) }}" dir="ltr">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -384,9 +429,9 @@
                                 </div>
                             </div>
                             <div>
-                            <span id="balance-status-badge" class="badge bg-secondary-subtle text-secondary fs-11 px-2 py-1">
-                                در حال محاسبه...
-                            </span>
+                                <span id="balance-status-badge" class="badge bg-secondary-subtle text-secondary fs-11 px-2 py-1">
+                                    در حال محاسبه...
+                                </span>
                             </div>
                         </div>
                         <div class="card-body p-3">
@@ -425,10 +470,10 @@
                                 <div class="d-flex justify-content-between align-items-center fs-11 text-muted mb-1">
                                     <span>تراز کل انرژی اکتیو دوره:</span>
                                     <span>
-                                    مجموع خرید: <b id="total-purchased-energy" class="text-dark font-monospace">0</b> kWh
-                                    از کل مصرف: <b id="total-actual-active" class="text-primary font-monospace">0</b> kWh
-                                    (<span id="total-coverage-pct" class="fw-bold font-monospace">0%</span>)
-                                </span>
+                                        مجموع خرید: <b id="total-purchased-energy" class="text-dark font-monospace">0</b> kWh
+                                        از کل مصرف: <b id="total-actual-active" class="text-primary font-monospace">0</b> kWh
+                                        (<span id="total-coverage-pct" class="fw-bold font-monospace">0%</span>)
+                                    </span>
                                 </div>
                                 <div class="progress" style="height: 8px;">
                                     <div id="balance-total-progress" class="progress-bar bg-primary progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%"></div>
@@ -437,6 +482,7 @@
                         </div>
                     </div>
 
+                    {{-- ردیف‌های قراردادهای خرید --}}
                     <div class="card border-0 shadow-sm mb-4">
                         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                             <h6 class="fw-bold mb-0 text-dark">
@@ -461,7 +507,7 @@
                     </div>
                 </div>
 
-                {{-- مرحله ۳ --}}
+                {{-- مرحله ۳: ممیزی و ارقام رسمی --}}
                 <div class="tab-pane fade" id="step3-content" role="tabpanel">
                     <div id="step3-validation-box" class="alert alert-warning border border-warning d-none mb-3">
                         <div class="d-flex align-items-center gap-2 mb-1">
@@ -679,91 +725,90 @@
                 optHtml += `<option value="${k}">${purchaseOptions[k]}</option>`;
             });
 
-            // تولید دکمه مشاهده سند در صورت وجود فایل قبلی
             let docActionHtml = '';
             if (existingDocPath) {
                 let fileUrl = `{{ asset('storage') }}/${existingDocPath}`;
                 docActionHtml = `
-            <div class="d-flex align-items-center justify-content-between mt-1 p-1 px-2 rounded bg-success-subtle border border-success-subtle">
-                <span class="fs-11 text-success fw-semibold">
-                    <i class="ri-file-check-line me-1"></i> مستند قبلی ذخیره است
-                </span>
-                <div class="d-flex gap-1">
-                    <a href="${fileUrl}" target="_blank" class="btn btn-xs btn-outline-success py-0 px-2 fs-11">
-                        <i class="ri-eye-line me-1"></i> مشاهده
-                    </a>
-                    <a href="${fileUrl}" download class="btn btn-xs btn-success py-0 px-2 fs-11 text-white">
-                        <i class="ri-download-line me-1"></i> دانلود
-                    </a>
-                </div>
-                <input type="hidden" data-field="existing_document_path" name="purchases[${index}][existing_document_path]" value="${existingDocPath}">
-            </div>
-        `;
+                    <div class="d-flex align-items-center justify-content-between mt-1 p-1 px-2 rounded bg-success-subtle border border-success-subtle">
+                        <span class="fs-11 text-success fw-semibold">
+                            <i class="ri-file-check-line me-1"></i> مستند قبلی ذخیره است
+                        </span>
+                        <div class="d-flex gap-1">
+                            <a href="${fileUrl}" target="_blank" class="btn btn-xs btn-outline-success py-0 px-2 fs-11">
+                                <i class="ri-eye-line me-1"></i> مشاهده
+                            </a>
+                            <a href="${fileUrl}" download class="btn btn-xs btn-success py-0 px-2 fs-11 text-white">
+                                <i class="ri-download-line me-1"></i> دانلود
+                            </a>
+                        </div>
+                        <input type="hidden" data-field="existing_document_path" name="purchases[${index}][existing_document_path]" value="${existingDocPath}">
+                    </div>
+                `;
             }
 
             return `
-    <div class="purchase-item shadow-sm mb-3 p-3 bg-white border rounded" data-index="${index}">
-        <div class="row g-2 align-items-center mb-2">
-            <div class="col-xl-3 col-md-4">
-                <label class="form-label fs-12 mb-1 fw-bold text-primary">میزان خرید پایه (kW)</label>
-                <input type="text" inputmode="decimal" class="form-control border-primary number-format purchase-power-kw" placeholder="مثال: 500" dir="ltr">
-            </div>
-            <div class="col-xl-4 col-md-4">
-                <label class="form-label fs-12 mb-1 fw-bold text-dark">نوع قرارداد / مدل خرید</label>
-                <select class="form-select" data-field="type" name="purchases[${index}][type]" required>${optHtml}</select>
-            </div>
-            <div class="col-xl-5 col-md-4">
-                <label class="form-label fs-12 mb-1 text-muted">پیوست مستندات (فایل جدید جایگزین می‌شود)</label>
-                <input type="file" class="form-control form-control-sm" data-field="document" name="purchases[${index}][document]" accept=".pdf,.png,.jpg,.jpeg">
-                ${docActionHtml}
-            </div>
-        </div>
-        <hr class="text-muted opacity-25 my-2">
-        <div class="row g-2 align-items-center">
-            <div class="col-xl-2 col-md-3 col-6">
-                <label class="form-label fs-11 mb-1">خرید میان‌بار (kWh)</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="mid" data-field="mid_usage" required dir="ltr">
-            </div>
-            <div class="col-xl-1 col-md-3 col-6">
-                <label class="form-label fs-11 mb-1">نرخ میان‌بار</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="mid_rate" dir="ltr">
-            </div>
-            <div class="col-xl-2 col-md-3 col-6 purchase-peak-container">
-                <label class="form-label fs-11 mb-1">خرید پیک (kWh)</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="peak" data-field="peak_usage" required dir="ltr">
-            </div>
-            <div class="col-xl-1 col-md-3 col-6 purchase-peak-container">
-                <label class="form-label fs-11 mb-1">نرخ پیک</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="peak_rate" dir="ltr">
-            </div>
-            <div class="col-xl-2 col-md-3 col-6">
-                <label class="form-label fs-11 mb-1">خرید کم‌بار (kWh)</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="low" data-field="low_usage" required dir="ltr">
-            </div>
-            <div class="col-xl-1 col-md-3 col-6">
-                <label class="form-label fs-11 mb-1">نرخ کم‌بار</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="low_rate" dir="ltr">
-            </div>
-            <div class="col-xl-2 col-md-3 col-6 friday-container">
-                <label class="form-label fs-11 mb-1">خرید جمعه (kWh)</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="friday" data-field="friday_usage" required dir="ltr">
-            </div>
-            <div class="col-xl-1 col-md-3 col-6 friday-container">
-                <label class="form-label fs-11 mb-1">نرخ جمعه</label>
-                <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="friday_rate" dir="ltr">
-            </div>
-        </div>
-        <div class="row g-2 align-items-center mt-2 pt-2 border-top">
-            <div class="col-md-10 col-9">
-                <input type="text" class="form-control form-control-sm" data-field="description" name="purchases[${index}][description]" value="${existingDesc || ''}" placeholder="توضیحات و شناسه این قرارداد...">
-            </div>
-            <div class="col-md-2 col-3 text-end">
-                <button type="button" class="btn btn-sm btn-outline-danger remove-purchase-item w-100">
-                    <i class="ri-delete-bin-line me-1"></i> حذف
-                </button>
-            </div>
-        </div>
-    </div>`;
+            <div class="purchase-item shadow-sm mb-3 p-3 bg-white border rounded" data-index="${index}">
+                <div class="row g-2 align-items-center mb-2">
+                    <div class="col-xl-3 col-md-4">
+                        <label class="form-label fs-12 mb-1 fw-bold text-primary">میزان خرید پایه (kW)</label>
+                        <input type="text" inputmode="decimal" class="form-control border-primary number-format purchase-power-kw" placeholder="مثال: 500" dir="ltr">
+                    </div>
+                    <div class="col-xl-4 col-md-4">
+                        <label class="form-label fs-12 mb-1 fw-bold text-dark">نوع قرارداد / مدل خرید</label>
+                        <select class="form-select" data-field="type" name="purchases[${index}][type]" required>${optHtml}</select>
+                    </div>
+                    <div class="col-xl-5 col-md-4">
+                        <label class="form-label fs-12 mb-1 text-muted">پیوست مستندات (فایل جدید جایگزین می‌شود)</label>
+                        <input type="file" class="form-control form-control-sm" data-field="document" name="purchases[${index}][document]" accept=".pdf,.png,.jpg,.jpeg">
+                        ${docActionHtml}
+                    </div>
+                </div>
+                <hr class="text-muted opacity-25 my-2">
+                <div class="row g-2 align-items-center">
+                    <div class="col-xl-2 col-md-3 col-6">
+                        <label class="form-label fs-11 mb-1">خرید میان‌بار (kWh)</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="mid" data-field="mid_usage" required dir="ltr">
+                    </div>
+                    <div class="col-xl-1 col-md-3 col-6">
+                        <label class="form-label fs-11 mb-1">نرخ میان‌بار</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="mid_rate" dir="ltr">
+                    </div>
+                    <div class="col-xl-2 col-md-3 col-6 purchase-peak-container">
+                        <label class="form-label fs-11 mb-1">خرید پیک (kWh)</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="peak" data-field="peak_usage" required dir="ltr">
+                    </div>
+                    <div class="col-xl-1 col-md-3 col-6 purchase-peak-container">
+                        <label class="form-label fs-11 mb-1">نرخ پیک</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="peak_rate" dir="ltr">
+                    </div>
+                    <div class="col-xl-2 col-md-3 col-6">
+                        <label class="form-label fs-11 mb-1">خرید کم‌بار (kWh)</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="low" data-field="low_usage" required dir="ltr">
+                    </div>
+                    <div class="col-xl-1 col-md-3 col-6">
+                        <label class="form-label fs-11 mb-1">نرخ کم‌بار</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="low_rate" dir="ltr">
+                    </div>
+                    <div class="col-xl-2 col-md-3 col-6 friday-container">
+                        <label class="form-label fs-11 mb-1">خرید جمعه (kWh)</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format kwh-input" data-period="friday" data-field="friday_usage" required dir="ltr">
+                    </div>
+                    <div class="col-xl-1 col-md-3 col-6 friday-container">
+                        <label class="form-label fs-11 mb-1">نرخ جمعه</label>
+                        <input type="text" inputmode="decimal" class="form-control form-control-sm number-format" data-field="friday_rate" dir="ltr">
+                    </div>
+                </div>
+                <div class="row g-2 align-items-center mt-2 pt-2 border-top">
+                    <div class="col-md-10 col-9">
+                        <input type="text" class="form-control form-control-sm" data-field="description" name="purchases[${index}][description]" value="${existingDesc || ''}" placeholder="توضیحات و شناسه این قرارداد...">
+                    </div>
+                    <div class="col-md-2 col-3 text-end">
+                        <button type="button" class="btn btn-sm btn-outline-danger remove-purchase-item w-100">
+                            <i class="ri-delete-bin-line me-1"></i> حذف
+                        </button>
+                    </div>
+                </div>
+            </div>`;
         }
 
         function reindexPurchases() {
@@ -1037,6 +1082,216 @@
             }
         }
 
+        function renderPdfFirstPageToImage(file) {
+            return new Promise((resolve, reject) => {
+                let reader = new FileReader();
+                reader.onload = function(e) {
+                    let typedArray = new Uint8Array(e.target.result);
+                    pdfjsLib.getDocument(typedArray).promise.then(pdf => {
+                        pdf.getPage(1).then(page => {
+                            let scale = 2.4;
+                            let viewport = page.getViewport({ scale: scale });
+
+                            let canvas = document.createElement('canvas');
+                            let context = canvas.getContext('2d', {
+                                alpha: false,
+                                willReadFrequently: false
+                            });
+
+                            canvas.height = viewport.height;
+                            canvas.width = viewport.width;
+
+                            context.fillStyle = '#FFFFFF';
+                            context.fillRect(0, 0, canvas.width, canvas.height);
+                            context.imageSmoothingEnabled = false;
+
+                            let renderContext = {
+                                canvasContext: context,
+                                viewport: viewport,
+                                intent: 'print'
+                            };
+
+                            page.render(renderContext).promise.then(() => {
+                                canvas.toBlob(blob => {
+                                    blob ? resolve(blob) : reject(new Error('Canvas toBlob failed'));
+                                }, 'image/png');
+                            }).catch(reject);
+                        }).catch(reject);
+                    }).catch(reject);
+                };
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        async function uploadBillFile(file, type) {
+            if (!file) return;
+
+            let isEnergy = (type === 'energy');
+            let $btnText     = isEnergy ? $('#energy-btn-text') : $('#transit-btn-text');
+            let $btn         = isEnergy ? $('#btn-trigger-energy') : $('#btn-trigger-transit');
+            let $dot         = isEnergy ? $('#energy-dot') : $('#transit-dot');
+            let $statusText  = isEnergy ? $('#energy-status-text') : $('#transit-status-text');
+            let $statusBadge = isEnergy ? $('#energy-status-badge') : $('#transit-status-badge');
+            let $progBar     = isEnergy ? $('#ai-energy-prog-bar') : $('#ai-transit-prog-bar');
+
+            $btn.prop('disabled', true);
+            $progBar.removeClass('d-none');
+            $dot.removeClass('idle success').addClass('processing');
+            $statusText.text('در حال تبدیل و ارسال سند...');
+            $btnText.text('در حال آماده‌سازی سند...');
+
+            let formData = new FormData();
+            formData.append('bill_file', file);
+            formData.append('bill_type', type);
+            formData.append('_token', '{{ csrf_token() }}');
+
+            if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                try {
+                    $btnText.text('در حال تبدیل سند به تصویر شارپ...');
+                    let imageBlob = await renderPdfFirstPageToImage(file);
+                    formData.append('rendered_image', imageBlob, 'converted_page.png');
+                } catch (err) {
+                    console.warn('تبدیل در مرورگر انجام نشد:', err);
+                }
+            }
+
+            $btnText.text('در حال آنالیز و استخراج با هوش مصنوعی...');
+            $statusText.text('هوش مصنوعی در حال تحلیل ارقام...');
+
+            $.ajax({
+                url: "{{ route('ajax.extract.bill') }}",
+                type: "POST",
+                data: formData,
+                contentType: false,
+                processData: false,
+                success: function(response) {
+                    $btn.prop('disabled', false);
+                    $progBar.addClass('d-none');
+
+                    if (response && response.success) {
+                        $dot.removeClass('idle processing').addClass('success');
+                        $statusText.text('استخراج موفق');
+                        $btnText.html('<i class="ri-check-line me-1"></i> استخراج مجدد سند');
+
+                        let rootData  = response.data || {};
+                        let extracted = rootData.data ? rootData.data : rootData;
+
+                        if (isEnergy) {
+                            ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
+                            let fin = Object.assign({}, extracted.official_financials || {}, extracted);
+                            window.officialEnergyPayload = fin;
+                            ensureHiddenInput('official_energy_data', JSON.stringify(fin));
+                            renderOfficialEnergyInputs(fin);
+
+                            $('[name="all_mid_use"]').val(addCommas(extracted.all_mid_use ?? 0));
+                            $('[name="all_pik_use"]').val(addCommas(extracted.all_pik_use ?? extracted.all_peak_use ?? 0));
+                            $('[name="all_low_use"]').val(addCommas(extracted.all_low_use ?? 0));
+                            $('[name="all_friday_use"]').val(addCommas(extracted.all_friday_use ?? 0));
+                            $('[name="reactive_use"]').val(addCommas(extracted.reactive_use ?? 0));
+
+                            if (extracted.use_power)      $('[name="use_power"]').val(addCommas(extracted.use_power));
+                            if (extracted.contract_power) $('#contract_power').val(addCommas(extracted.contract_power));
+                            $('[name="debt"]').val(addCommas(extracted.debt ?? 0));
+                            $('[name="adjustment"]').val(addCommas(extracted.adjustment ?? 0));
+
+                            if (extracted.adjustment_type !== undefined && extracted.adjustment_type !== null) {
+                                let isChecked = (String(extracted.adjustment_type) === '1' || extracted.adjustment_type === true);
+                                $('#adjustment_type').prop('checked', isChecked);
+                            }
+
+                            let rawPurchases = extracted.purchases
+                                || rootData.purchases
+                                || response.purchases
+                                || extracted.contracts
+                                || rootData.contracts
+                                || [];
+
+                            if (rawPurchases && typeof rawPurchases === 'object' && !Array.isArray(rawPurchases)) {
+                                rawPurchases = Object.values(rawPurchases);
+                            }
+
+                            if (Array.isArray(rawPurchases) && rawPurchases.length > 0) {
+                                populatePurchases(rawPurchases);
+                            }
+
+                            calculateTotalActiveEnergy();
+                            updateEnergyBalance();
+
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'استخراج هوشمند صورتحساب انرژی انجام شد',
+                                    text: 'ارقام کنتور، اقلام مالی و ردیف‌های خرید استخراج و در فرم به‌روزرسانی شدند.',
+                                    confirmButtonText: 'تایید',
+                                    confirmButtonColor: '#143d2b'
+                                });
+                            }
+
+                        } else {
+                            ensureHiddenInput('temp_transit_bill_file', response.temp_file_path || '');
+                            let td = Object.assign({}, extracted.transit_data || {}, extracted.official_financials || {}, extracted);
+
+                            let rawAdj = td.transit_adjustment ?? td.adjustment ?? td.transit_adjustments ?? 0;
+                            let cleanAdj = parseFloat(removeCommas(rawAdj)) || 0;
+                            td.transit_adjustment = cleanAdj;
+
+                            let $transitAdjInput = $('[name="transit_adjustment"]');
+                            if ($transitAdjInput.length > 0) {
+                                $transitAdjInput.val(addCommas(cleanAdj));
+                            }
+
+                            window.officialTransitPayload = td;
+                            ensureHiddenInput('official_transit_data', JSON.stringify(td));
+                            renderOfficialTransitInputs(td);
+
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'استخراج هوشمند صورتحساب ترانزیت انجام شد',
+                                    text: 'اقلام رسمی ترانزیت و تعدیلات مربوطه با موفقیت به‌روزرسانی شدند.',
+                                    confirmButtonText: 'تایید',
+                                    confirmButtonColor: '#854d0e'
+                                });
+                            }
+                        }
+                    } else {
+                        $dot.removeClass('processing success').addClass('idle');
+                        $statusText.text('خطا در پردازش');
+                        $btnText.text(isEnergy ? 'تلاش مجدد برای استخراج انرژی' : 'تلاش مجدد برای ترانزیت');
+                        $statusBadge.removeClass('bg-success bg-secondary-subtle text-secondary').addClass('bg-danger text-white').text('خطا در پردازش');
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'خطا در پردازش سند',
+                                text: response.message || 'سند نامعتبر است.',
+                                confirmButtonText: 'متوجه شدم',
+                                confirmButtonColor: '#854d0e'
+                            });
+                        }
+                    }
+                },
+                error: function(xhr) {
+                    $btn.prop('disabled', false);
+                    $progBar.addClass('d-none');
+                    $dot.removeClass('processing success').addClass('idle');
+                    $statusText.text('خطا در سرور');
+                    $btnText.text(isEnergy ? 'تلاش مجدد استخراج انرژی' : 'تلاش مجدد ترانزیت');
+                    $statusBadge.removeClass('bg-success bg-secondary-subtle text-secondary').addClass('bg-danger text-white').text('خطا در سرور');
+                    let msg = xhr.responseJSON?.message || 'خطا در ارتباط با سرور.';
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'خطا در سرور',
+                            text: msg,
+                            confirmButtonText: 'متوجه شدم',
+                            confirmButtonColor: '#854d0e'
+                        });
+                    }
+                }
+            });
+        }
+
         $(document).ready(function () {
             if ($.fn.select2) {
                 $('.select2').select2({ placeholder: "انتخاب کنید...", width: '100%', dir: "rtl" });
@@ -1063,6 +1318,20 @@
                 document.getElementById('ai-transit-file').click();
             });
 
+            $('#ai-energy-file').on('change', function() {
+                if (this.files && this.files[0]) {
+                    uploadBillFile(this.files[0], 'energy');
+                    this.value = '';
+                }
+            });
+
+            $('#ai-transit-file').on('change', function() {
+                if (this.files && this.files[0]) {
+                    uploadBillFile(this.files[0], 'transit');
+                    this.value = '';
+                }
+            });
+
             // ناوبری ویزارد
             $(document).on('click', '.btn-next-step', function (e) {
                 e.preventDefault();
@@ -1078,7 +1347,8 @@
 
             $(document).on('click', '.btn-prev-step', function (e) {
                 e.preventDefault();
-                switchToStep(parseInt($(this).data('prev'), 10));
+                let prevStep = parseInt($(this).data('prev'), 10);
+                switchToStep(prevStep);
             });
 
             $(document).on('click', '.wizard-steps .nav-link', function (e) {
@@ -1160,6 +1430,8 @@
                                 else first.field.focus();
                             }, 250);
                         });
+                    } else {
+                        alert('لطفاً فرم را کامل کنید.');
                     }
                     return false;
                 }

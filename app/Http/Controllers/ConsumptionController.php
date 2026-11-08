@@ -45,27 +45,69 @@ class ConsumptionController extends Controller
      */
     public function create()
     {
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
-        $activePeriods = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $consumption = new Consumption([
+            'adjustment_type'     => 1,
+            'apply_abuse_penalty' => 1, // <-- فعال بودن پیش‌فرض جریمه تجاوز قدرت
+            'debt'                => 0,
+            'adjustment'          => 0,
+            'transit_adjustment'  => 0,
+        ]);
 
-        $periodFlags = [];
-        $periodHours = [];
+        return $this->renderFormView($consumption);
+    }
 
-        foreach ($activePeriods as $period) {
-            $periodFlags[$period->id] = [
-                'has_peak'   => $period->has_peak ?? 1,
-                'has_friday' => $period->has_friday ?? 1,
-            ];
-
-            $periodHours[$period->id] = [
-                'mid'    => $period->mid_hours ?? 240,
-                'peak'   => $period->peak_hours ?? 120,
-                'low'    => $period->low_hours ?? 240,
-                'friday' => $period->friday_hours ?? 120,
-            ];
+    public function edit(Consumption $consumption)
+    {
+        if ($consumption->is_locked) {
+            return redirect()->route('consumptions.index')
+                ->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و امکان ویرایش ندارد.');
         }
 
-        return view('consumptions.create', compact('customers', 'activePeriods', 'periodFlags', 'periodHours'));
+        $consumption->load('purchases');
+
+        return $this->renderFormView($consumption);
+    }
+
+    protected function renderFormView(Consumption $consumption)
+    {
+        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();$activePeriods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+
+        $energyBill = null;
+        $transitBill = null;
+        $existingEnergyFinancials = [];$existingTransitFinancials = [];
+
+        if ($consumption->exists) {
+            $energyBill = OfficialBill::where('consumption_id',$consumption->id)
+                ->where('bill_type', 'energy')
+                ->with('items')
+                ->latest('id')
+                ->first();
+
+            $transitBill = OfficialBill::where('consumption_id',$consumption->id)
+                ->where('bill_type', 'transit')
+                ->with('items')
+                ->latest('id')
+                ->first();
+
+            $existingEnergyFinancials =$energyBill ? $energyBill->items->pluck('amount', 'key_name')->toArray() : [];$existingTransitFinancials = $transitBill ? $transitBill->items->pluck('amount', 'key_name')->toArray() : [];
+
+            if ($energyBill && !isset($existingEnergyFinancials['total_payable'])) {
+                $existingEnergyFinancials['total_payable'] =$energyBill->total_amount;
+            }
+            if ($transitBill && !isset($existingTransitFinancials['transit_total_payable'])) {
+                $existingTransitFinancials['transit_total_payable'] =$transitBill->total_amount;
+            }
+        }
+
+        return view('consumptions.form', compact(
+            'consumption',
+            'customers',
+            'activePeriods',
+            'energyBill',
+            'transitBill',
+            'existingEnergyFinancials',
+            'existingTransitFinancials'
+        ));
     }
 
     /**
@@ -114,6 +156,8 @@ class ConsumptionController extends Controller
                 'debt'            => $clean($request->debt),
                 'adjustment'      => $clean($request->adjustment),
                 'adjustment_type' => $request->adjustment_type ?? 1,
+                'transit_adjustment' => $clean($request->transit_adjustment ?? 0),
+                'apply_abuse_penalty' => $request->boolean('apply_abuse_penalty', true), // <-- ذخیره وضعیت معافیت/جریمه
             ];
 
             if ($consumption) {
@@ -190,81 +234,17 @@ class ConsumptionController extends Controller
         }
     }
 
-    /**
-     * نمایش فرم ویرایش
-     */
-    public function edit(Consumption $consumption)
-    {
-        if ($consumption->is_locked) {
-            return redirect()->route('consumptions.index')
-                ->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و غیرقابل ویرایش است.');
-        }
 
-        $consumption->load('purchases');
-
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
-        $activePeriods = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
-
-        $energyBill = OfficialBill::where('consumption_id', $consumption->id)
-            ->where('bill_type', 'energy')
-            ->with('items')
-            ->first();
-
-        $transitBill = OfficialBill::where('consumption_id', $consumption->id)
-            ->where('bill_type', 'transit')
-            ->with('items')
-            ->first();
-
-        $existingEnergyFinancials = $energyBill
-            ? $energyBill->items->pluck('amount', 'key_name')->toArray()
-            : [];
-
-        $existingTransitFinancials = $transitBill
-            ? $transitBill->items->pluck('amount', 'key_name')->toArray()
-            : [];
-
-        if ($energyBill && !isset($existingEnergyFinancials['total_payable'])) {
-            $existingEnergyFinancials['total_payable'] = $energyBill->total_amount;
-        }
-        if ($transitBill && !isset($existingTransitFinancials['transit_total_payable'])) {
-            $existingTransitFinancials['transit_total_payable'] = $transitBill->total_amount;
-        }
-
-        $periodFlags = [];
-        $periodHours = [];
-
-        foreach ($activePeriods as $period) {
-            $periodFlags[$period->id] = [
-                'has_peak'   => $period->has_peak ?? 1,
-                'has_friday' => $period->has_friday ?? 1,
-            ];
-            $periodHours[$period->id] = [
-                'mid'    => $period->mid_hours ?? 240,
-                'peak'   => $period->peak_hours ?? 120,
-                'low'    => $period->low_hours ?? 240,
-                'friday' => $period->friday_hours ?? 120,
-                'total'  => ($period->mid_hours ?? 240) + ($period->peak_hours ?? 120) + ($period->low_hours ?? 240) + ($period->friday_hours ?? 120),
-            ];
-        }
-
-        return view('consumptions.edit', compact(
-            'consumption',
-            'customers',
-            'activePeriods',
-            'energyBill',
-            'transitBill',
-            'existingEnergyFinancials',
-            'existingTransitFinancials',
-            'periodFlags',
-            'periodHours'
-        ));
-    }
 
     /**
      * بروزرسانی اطلاعات در دیتابیس
      */
     public function update(Request $request, Consumption $consumption)
     {
+        if ($consumption->is_locked) {
+            return back()->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و امکان ویرایش ندارد.');
+        }
+
         $request->validate([
             'customer_id'  => 'required|exists:customers,id',
             'period_id'    => 'required|exists:periods,id',
@@ -280,22 +260,25 @@ class ConsumptionController extends Controller
             $customerId = (int) $request->customer_id;
             $periodId   = (int) $request->period_id;
 
-            // ۱. به‌روزرسانی مقادیر مصرف فیزیکی
+            // ۱. به‌روزرسانی مقادیر مصرف فیزیکی و تعدیلات
             $consumption->update([
-                'customer_id'    => $customerId,
-                'period_id'      => $periodId,
-                'all_mid_use'    => $clean($request->all_mid_use),
-                'all_pik_use'    => $clean($request->all_pik_use),
-                'all_low_use'    => $clean($request->all_low_use),
-                'all_friday_use' => $clean($request->all_friday_use),
-                'reactive_use'   => $clean($request->reactive_use),
-                'contract_power' => $clean($request->contract_power),
-                'use_power'      => $clean($request->use_power),
-                'debt'           => $clean($request->debt),
-                'adjustment'     => $clean($request->adjustment),
+                'customer_id'        => $customerId,
+                'period_id'          => $periodId,
+                'all_mid_use'        => $clean($request->all_mid_use),
+                'all_pik_use'        => $clean($request->all_pik_use),
+                'all_low_use'        => $clean($request->all_low_use),
+                'all_friday_use'     => $clean($request->all_friday_use),
+                'reactive_use'       => $clean($request->reactive_use),
+                'contract_power'     => $clean($request->contract_power),
+                'use_power'          => $clean($request->use_power),
+                'debt'               => $clean($request->debt),
+                'adjustment'         => $clean($request->adjustment),
+                'adjustment_type'    => $request->has('adjustment_type') ? 1 : 0,
+                'transit_adjustment' => $clean($request->transit_adjustment ?? 0),
+                'apply_abuse_penalty' => $request->boolean('apply_abuse_penalty', true), // <-- به‌روزرسانی وضعیت در ویرایش
             ]);
 
-            // ۲. جابجایی فایل‌های احتمالی جدید
+            // ۲. جابجایی فایل‌های جدید (در صورت بارگذاری سند جدید)
             $energyFilePath = $this->resolveAndStoreBillFile(
                 $request->file('manual_energy_file'),
                 $request->input('temp_energy_bill_file'),
@@ -319,10 +302,10 @@ class ConsumptionController extends Controller
                 $consumption->update(['transit_bill_file' => $transitFilePath]);
             }
 
-            // ۳. همگام‌سازی خریدها
+            // ۳. همگام‌سازی خریدها (با حفظ فایل‌های قبلی قراردادها)
             $this->syncPurchases($request, $consumption, $customerId, $periodId, $clean);
 
-            // ۴. به‌روزرسانی اقلام صورتحساب‌های رسمی
+            // ۴. به‌روزرسانی یا درج اقلام رسمی
             if ($request->filled('official_energy_data')) {
                 $energyData = is_array($request->official_energy_data)
                     ? $request->official_energy_data
@@ -623,51 +606,30 @@ class ConsumptionController extends Controller
      */
     public function checkDuplicate(Request $request)
     {
-        try {
-            $customerId = $request->query('customer_id');
-            $periodId   = $request->query('period_id');
-            $ignoreId   = $request->query('ignore_id');
+        $customerId = $request->customer_id;
+        $periodId   = $request->period_id;
+        $currentId  = $request->current_id; // شناسه رکورد در صورت ویرایش
 
-            if (empty($customerId) || empty($periodId)) {
-                return response()->json([
-                    'exists'   => false,
-                    'edit_url' => null,
-                    'message'  => null,
-                ]);
-            }
-
-            $query = Consumption::where('customer_id', $customerId)
-                ->where('period_id', $periodId);
-
-            if (!empty($ignoreId)) {
-                $query->where('id', '!=', $ignoreId);
-            }
-
-            $existing = $query->first();
-
-            $editUrl = null;
-            if ($existing) {
-                $editUrl = Route::has('consumptions.edit')
-                    ? route('consumptions.edit', $existing->id)
-                    : url("/consumptions/{$existing->id}/edit");
-            }
-
-            return response()->json([
-                'exists'   => (bool) $existing,
-                'edit_url' => $editUrl,
-                'message'  => 'برای این مشترک در این دوره قبلاً اطلاعات مصرف ثبت شده است.',
-            ]);
-
-        } catch (\Throwable $e) {
-            Log::error('CheckDuplicate Error: ' . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ]);
-
-            return response()->json([
-                'exists'   => false,
-                'error'    => $e->getMessage(),
-            ], 200);
+        if (!$customerId || !$periodId) {
+            return response()->json(['exists' => false]);
         }
+
+        $query = Consumption::where('customer_id', $customerId)
+            ->where('period_id', $periodId);
+
+        if (!empty($currentId)) {
+            $query->where('id', '!=', $currentId);
+        }
+
+        $existing = $query->first();
+
+        if ($existing) {
+            return response()->json([
+                'exists'   => true,
+                'edit_url' => route('consumptions.edit', $existing->id),
+            ]);
+        }
+
+        return response()->json(['exists' => false]);
     }
 }

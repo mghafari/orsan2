@@ -375,6 +375,24 @@
                                     <input type="file" name="manual_transit_file" class="form-control form-control-sm" accept=".pdf,.png,.jpg,.jpeg">
                                 </div>
                             </div>
+
+                    <div class="col-md-12 mt-3 pt-3 border-top">
+                        <div class="form-check form-switch d-flex align-items-center gap-2">
+                            <input class="form-check-input ms-0" type="checkbox" role="switch"
+                                   name="adjustment_type" id="adjustment_type" value="1"
+                                   {{ old('adjustment_type', '1') == '1' ? 'checked' : '' }}
+                                   style="cursor: pointer; width: 2.5em; height: 1.3em;">
+                            <label class="form-check-label fs-13 fw-semibold text-dark me-2" for="adjustment_type" style="cursor: pointer;">
+                                محاسبه تعدیل بهای برق در عوارض و مالیات ارزش افزوده
+                            </label>
+                            <span class="badge bg-light text-muted border fs-11">
+            پیش‌فرض: فعال (تعدیل دوره مشمول مالیات و عوارض می‌شود)
+        </span>
+                        </div>
+                        <span class="fs-11 text-muted d-block mt-1">
+        در صورتی که تیک فعال باشد، مبلغ تعدیل صورتحساب قبل از محاسبه مالیات و عوارض لحاظ می‌گردد؛ در غیر این‌صورت به انتهای صورتحساب منتقل خواهد شد.
+    </span>
+                    </div>
                         </div>
                     </div>
 
@@ -386,6 +404,71 @@
                 </div>
 
                 {{-- مرحله ۲: مصارف فیزیکی و ردیف‌های خرید --}}
+                {{-- نوار پایش زنده مصرف کل و میانگین بار مصرفی --}}
+                <div class="card border-0 shadow-sm mb-4 overflow-hidden rounded-3" style="background: linear-gradient(135deg, #0e2b1e 0%, #143d2b 60%, #1f5940 100%); color: #ffffff;">
+                    <div class="card-body p-3 p-md-4">
+                        <div class="row align-items-center g-3">
+
+                            {{-- کارت مصرف کل اکتیو --}}
+                            <div class="col-lg-4 col-md-6 border-end-md border-white-10">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="p-3 rounded-3 d-flex align-items-center justify-content-center" style="background: rgba(255, 255, 255, 0.12); width: 54px; height: 54px;">
+                                        <i class="ri-flashlight-fill fs-24 text-warning"></i>
+                                    </div>
+                                    <div>
+                                        <span class="fs-12 text-white-50 d-block mb-1">مجموع انرژی مصرفی دوره (اکتیو)</span>
+                                        <div class="d-flex align-items-baseline gap-2">
+                                            <h3 class="fw-bolder mb-0 font-monospace text-white" id="banner-total-active">۰</h3>
+                                            <span class="fs-12 text-white-50">کیلووات‌ساعت (kWh)</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- کارت میانگین بار ساعتی (توان معادل) --}}
+                            <div class="col-lg-4 col-md-6 border-end-lg border-white-10">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="p-3 rounded-3 d-flex align-items-center justify-content-center" style="background: rgba(255, 255, 255, 0.12); width: 54px; height: 54px;">
+                                        <i class="ri-dashboard-2-line fs-24 text-info"></i>
+                                    </div>
+                                    <div>
+                                        <span class="fs-12 text-white-50 d-block mb-1">میانگین بار توان مصرفی</span>
+                                        <div class="d-flex align-items-baseline gap-2">
+                                            <h3 class="fw-bolder mb-0 font-monospace text-white" id="banner-avg-power">۰</h3>
+                                            <span class="fs-12 text-white-50">کیلووات (kW)</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- تفکیک سریع سهم پله‌ها به صورت مینی‌تگ --}}
+                            <div class="col-lg-4 col-12">
+                                <div class="d-flex flex-column gap-2">
+                                    <div class="d-flex justify-content-between fs-11 text-white-50">
+                                        <span>ترکیب مصارف بازه‌ها:</span>
+                                        <span id="banner-hours-info" class="text-white-50">ساعات دوره: ۰ ساعت</span>
+                                    </div>
+
+                                    {{-- نوار رنگی ترکیبی (Multi-segment Progress Bar) --}}
+                                    <div class="progress rounded-pill overflow-hidden bg-black-25" style="height: 10px; background: rgba(0, 0, 0, 0.3);">
+                                        <div id="bar-seg-mid" class="progress-bar bg-primary" role="progressbar" style="width: 0%;" title="میان‌بار"></div>
+                                        <div id="bar-seg-peak" class="progress-bar bg-danger" role="progressbar" style="width: 0%;" title="اوج‌بار"></div>
+                                        <div id="bar-seg-low" class="progress-bar bg-success" role="progressbar" style="width: 0%;" title="کم‌بار"></div>
+                                        <div id="bar-seg-friday" class="progress-bar bg-warning" role="progressbar" style="width: 0%;" title="جمعه"></div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between fs-11 text-white-50 font-monospace pt-1">
+                                        <span><i class="ri-checkbox-blank-circle-fill fs-8 text-primary me-1"></i>میان: <b id="pct-label-mid" class="text-white">۰٪</b></span>
+                                        <span class="purchase-peak-container"><i class="ri-checkbox-blank-circle-fill fs-8 text-danger me-1"></i>پیک: <b id="pct-label-peak" class="text-white">۰٪</b></span>
+                                        <span><i class="ri-checkbox-blank-circle-fill fs-8 text-success me-1"></i>کم: <b id="pct-label-low" class="text-white">۰٪</b></span>
+                                        <span class="friday-container"><i class="ri-checkbox-blank-circle-fill fs-8 text-warning me-1"></i>جمعه: <b id="pct-label-friday" class="text-white">۰٪</b></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
                 <div class="tab-pane fade" id="step2-content" role="tabpanel">
                     {{-- کارت مصارف کنتور و توان‌ها --}}
                     <div class="card border-0 shadow-sm mb-4">
@@ -437,7 +520,14 @@
                                     <label class="form-label fs-12 mb-1">تعدیلات صورتحساب انرژی (ریال)</label>
                                     <input type="text" inputmode="decimal" name="adjustment" class="form-control number-format" value="{{ old('adjustment', 0) }}" dir="ltr">
                                 </div>
-                            </div>
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="form-label fs-12 mb-1">تعدیلات صورتحساب  ترانزیت (ریال)</label>
+                                    <input type="text" inputmode="decimal" name="transit_adjustment"
+                                           class="form-control number-format"
+                                           value="{{ old('transit_adjustment', $consumption->transit_adjustment ?? 0) }}"
+                                           placeholder="0" dir="ltr">
+
+                                </div>                            </div>
                         </div>
                     </div>
 
@@ -875,17 +965,18 @@
             if (!file) return;
 
             let isEnergy = (type === 'energy');
-            let $btnText = isEnergy ? $('#energy-btn-text') : $('#transit-btn-text');
-            let $btn     = isEnergy ? $('#btn-trigger-energy') : $('#btn-trigger-transit');
-            let $dot     = isEnergy ? $('#energy-dot') : $('#transit-dot');
+            let $btnText    = isEnergy ? $('#energy-btn-text') : $('#transit-btn-text');
+            let $btn        = isEnergy ? $('#btn-trigger-energy') : $('#btn-trigger-transit');
+            let $dot        = isEnergy ? $('#energy-dot') : $('#transit-dot');
             let $statusText = isEnergy ? $('#energy-status-text') : $('#transit-status-text');
-            let $progBar = isEnergy ? $('#ai-energy-prog-bar') : $('#ai-transit-prog-bar');
+            let $statusBadge= isEnergy ? $('#energy-status-badge') : $('#transit-status-badge');
+            let $progBar    = isEnergy ? $('#ai-energy-prog-bar') : $('#ai-transit-prog-bar');
 
             $btn.prop('disabled', true);
             $progBar.removeClass('d-none');
             $dot.removeClass('idle success').addClass('processing');
             $statusText.text('در حال تبدیل و ارسال سند...');
-            $btnText.text('در حال تبدیل سند به تصویر شارپ...');
+            $btnText.text('در حال آماده‌سازی سند...');
 
             let formData = new FormData();
             formData.append('bill_file', file);
@@ -894,6 +985,7 @@
 
             if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
                 try {
+                    $btnText.text('در حال تبدیل سند به تصویر شارپ...');
                     let imageBlob = await renderPdfFirstPageToImage(file);
                     formData.append('rendered_image', imageBlob, 'converted_page.png');
                 } catch (err) {
@@ -922,9 +1014,18 @@
                         let rootData  = response.data || {};
                         let extracted = rootData.data ? rootData.data : rootData;
 
+                        // ۱. تنظیم مشترک و دوره (چه برای انرژی و چه برای ترانزیت)
+                        if (response.customer_id && !$('#customer_id').val()) {
+                            $('#customer_id').val(String(response.customer_id)).trigger('change');
+                        }
+                        if (response.period_id && !$('#period_id').val()) {
+                            $('#period_id').val(String(response.period_id)).trigger('change');
+                        }
+
+                        setTimeout(checkConsumptionDuplicate, 250);
+
                         if (isEnergy) {
                             console.log('--- پاسخ دریافتی استخراج انرژی ---', response);
-                            console.log('داده‌های استخراج‌شده (extracted):', extracted);
 
                             ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
                             let fin = Object.assign({}, extracted.official_financials || {}, extracted);
@@ -932,14 +1033,7 @@
                             ensureHiddenInput('official_energy_data', JSON.stringify(fin));
                             renderOfficialEnergyInputs(fin);
 
-                            // ۱. مقداردهی مشترک و دوره
-                            if (response.customer_id) $('#customer_id').val(String(response.customer_id)).trigger('change');
-                            if (response.period_id)   $('#period_id').val(String(response.period_id)).trigger('change');
-
-                            // ۲. ممیزی ثبت تکراری
-                            setTimeout(checkConsumptionDuplicate, 250);
-
-                            // ۳. مقادیر مصارف فیزیکی کنتور
+                            // مقادیر مصارف فیزیکی کنتور
                             $('[name="all_mid_use"]').val(addCommas(extracted.all_mid_use ?? 0));
                             $('[name="all_pik_use"]').val(addCommas(extracted.all_pik_use ?? extracted.all_peak_use ?? 0));
                             $('[name="all_low_use"]').val(addCommas(extracted.all_low_use ?? 0));
@@ -951,7 +1045,13 @@
                             $('[name="debt"]').val(addCommas(extracted.debt ?? 0));
                             $('[name="adjustment"]').val(addCommas(extracted.adjustment ?? 0));
 
-                            // ۴. پایش چندمسیره برای یافتن آرایه خریدهای انرژی
+                            // وضعیت کلید سوییچ شمول تعدیل در عوارض و مالیات
+                            if (extracted.adjustment_type !== undefined && extracted.adjustment_type !== null) {
+                                let isChecked = (String(extracted.adjustment_type) === '1' || extracted.adjustment_type === true);
+                                $('#adjustment_type').prop('checked', isChecked);
+                            }
+
+                            // استخراج و رندر ردیف‌های خرید
                             let rawPurchases = extracted.purchases
                                 || rootData.purchases
                                 || response.purchases
@@ -959,19 +1059,14 @@
                                 || rootData.contracts
                                 || [];
 
-                            // اگر شیء تکی بازگشته باشد به آرایه تبدیل می‌شود
                             if (rawPurchases && typeof rawPurchases === 'object' && !Array.isArray(rawPurchases)) {
                                 rawPurchases = Object.values(rawPurchases);
                             }
 
-                            console.log('لیست خریدهای شناسایی‌شده جهت رندر:', rawPurchases);
-
-                            // ۵. رندر فوری ردیف‌های خرید
                             if (Array.isArray(rawPurchases) && rawPurchases.length > 0) {
                                 populatePurchases(rawPurchases);
                             }
 
-                            // ۶. به‌روزرسانی نرخ‌ها، ساعات و ویجت تراز انرژی
                             fetchDynamicData(function() {
                                 calculateTotalActiveEnergy();
                                 updateEnergyBalance();
@@ -984,21 +1079,44 @@
 
                             showSuccessAlert({
                                 title: 'اطلاعات صورتحساب انرژی استخراج شد',
-                                billId: extracted.bill_identifier || 'نامشخص',
+                                billId: extracted.bill_identifier || fin.bill_number || 'نامشخص',
                                 periodText: (response.extracted_year && response.extracted_month) ? `${response.extracted_year}/${response.extracted_month}` : 'نامشخص',
                                 purchasesCount: purchasesCount,
                                 totalPayable: fin.total_payable ? addCommas(fin.total_payable) + ' ریال' : null
                             }, response);
 
                         } else {
+                            console.log('--- پاسخ دریافتی استخراج ترانزیت ---', response);
+
                             ensureHiddenInput('temp_transit_bill_file', response.temp_file_path || '');
-                            let td = Object.assign({}, extracted.transit_data || {}, extracted);
+                            let td = Object.assign({}, extracted.transit_data || {}, extracted.official_financials || {}, extracted);
+
+                            // ۱. استخراج هوشمند رقم تعدیلات ترانزیت با فالبک روی تمام کلیدهای احتمالی AI
+                            let rawAdj = td.transit_adjustment
+                                ?? td.adjustment
+                                ?? td.transit_adjustments
+                                ?? td.adjustments
+                                ?? td.bill_adjustment
+                                ?? 0;
+
+                            let cleanAdj = parseFloat(removeCommas(rawAdj)) || 0;
+
+                            // ۲. ثبت در آبجکت ترانزیت با نام استاندارد
+                            td.transit_adjustment = cleanAdj;
+
+                            // ۳. پر کردن اینپوت مرحله ۲ (مصارف کنتور و مقادیر پایه)
+                            let $transitAdjInput = $('[name="transit_adjustment"]');
+                            if ($transitAdjInput.length > 0) {
+                                $transitAdjInput.val(addCommas(cleanAdj));
+                            }
+
+                            // ۴. همگام‌سازی با پیلود رسمی و رندر جدول مرحله ۳
                             window.officialTransitPayload = td;
                             ensureHiddenInput('official_transit_data', JSON.stringify(td));
                             renderOfficialTransitInputs(td);
 
                             showSuccessAlert({
-                                title: 'فاکتور ترانزیت استخراج شد',
+                                title: 'صورتحساب ترانزیت استخراج شد',
                                 billId: extracted.bill_identifier || td.bill_number || 'ثبت شد',
                                 periodText: (response.extracted_year && response.extracted_month) ? `${response.extracted_year}/${response.extracted_month}` : 'ثبت شد',
                                 purchasesCount: null,
@@ -1009,7 +1127,7 @@
                         $dot.removeClass('processing success').addClass('idle');
                         $statusText.text('خطا در پردازش');
                         $btnText.text(isEnergy ? 'تلاش مجدد برای استخراج انرژی' : 'تلاش مجدد برای ترانزیت');
-                        handleBillError($('#energy-status-badge'), response.message || 'سند نامعتبر است.');
+                        handleBillError($statusBadge, response.message || 'سند نامعتبر است.');
                     }
                 },
                 error: function(xhr) {
@@ -1019,7 +1137,7 @@
                     $statusText.text('خطا در سرور');
                     $btnText.text(isEnergy ? 'تلاش مجدد استخراج انرژی' : 'تلاش مجدد ترانزیت');
                     let msg = xhr.responseJSON?.message || 'خطا در ارتباط با سرور.';
-                    handleBillError($('#energy-status-badge'), msg);
+                    handleBillError($statusBadge, msg);
                 }
             });
         }
@@ -1742,5 +1860,61 @@
                 $(this).removeClass('is-invalid');
             });
         });
+
+
+        function calculateTotalActiveEnergy() {
+            let mid    = parseFloat(removeCommas($('[name="all_mid_use"]').val())) || 0;
+            let peak   = parseFloat(removeCommas($('[name="all_pik_use"]').val())) || 0;
+            let low    = parseFloat(removeCommas($('[name="all_low_use"]').val())) || 0;
+            let friday = parseFloat(removeCommas($('[name="all_friday_use"]').val())) || 0;
+
+            let totalEnergy = mid + peak + low + friday;
+
+            // ۱. آپدیت مصرف کل در نوار بنر و هدر کارت
+            $('#banner-total-active').text(addCommas(Math.round(totalEnergy)));
+            $('#total-active-energy').text(addCommas(Math.round(totalEnergy)));
+
+            // ۲. محاسبه میانگین بار ساعتی (توان مصرفی معادل)
+            let totalHours = currentPeriodHours.total || (
+                (currentPeriodHours.mid || 0) +
+                (currentPeriodHours.peak || 0) +
+                (currentPeriodHours.low || 0) +
+                (currentPeriodHours.friday || 0)
+            );
+
+            if (totalHours > 0) {
+                let avgPower = Math.round((totalEnergy / totalHours) * 100) / 100;
+                $('#banner-avg-power').text(addCommas(avgPower));
+                $('#avg-active-power').text(addCommas(avgPower));
+                $('#banner-hours-info').text(`ساعات کل دوره: ${addCommas(totalHours)} ساعت`);
+            } else {
+                $('#banner-avg-power').text('۰');
+                $('#avg-active-power').text('۰');
+                $('#banner-hours-info').text('ساعات دوره تعریف نشده');
+            }
+
+            // ۳. آپدیت درصد و سگمنت‌های نوار پیشرفت ترکیبی
+            if (totalEnergy > 0) {
+                let pMid  = Math.round((mid / totalEnergy) * 100);
+                let pPeak = Math.round((peak / totalEnergy) * 100);
+                let pLow  = Math.round((low / totalEnergy) * 100);
+                let pFri  = Math.max(0, 100 - (pMid + pPeak + pLow)); // برای پر کردن دقیق ۱۰۰٪
+
+                $('#bar-seg-mid').css('width', pMid + '%').attr('title', `میان‌بار: ${pMid}٪`);
+                $('#bar-seg-peak').css('width', pPeak + '%').attr('title', `اوج‌بار: ${pPeak}٪`);
+                $('#bar-seg-low').css('width', pLow + '%').attr('title', `کم‌بار: ${pLow}٪`);
+                $('#bar-seg-friday').css('width', pFri + '%').attr('title', `جمعه: ${pFri}٪`);
+
+                $('#pct-label-mid').text(pMid + '٪');
+                $('#pct-label-peak').text(pPeak + '٪');
+                $('#pct-label-low').text(pLow + '٪');
+                $('#pct-label-friday').text(pFri + '٪');
+            } else {
+                $('#bar-seg-mid, #bar-seg-peak, #bar-seg-low, #bar-seg-friday').css('width', '0%');
+                $('#pct-label-mid, #pct-label-peak, #pct-label-low, #pct-label-friday').text('۰٪');
+            }
+        }
     </script>
+
+
 @endpush

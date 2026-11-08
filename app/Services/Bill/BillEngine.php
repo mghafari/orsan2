@@ -24,9 +24,11 @@ class BillEngine
         $details['unused_kwh'] = $usedService->totalUnUsed();
         $details['used_percent'] = $usedService->totalUsedPercent();
 
-        // ۲. هزینه ترانزیت
+        // ۲. محاسبه‌گر ترانزیت به عنوان شیء مستقل
         $transitService = new TransitCalculator($this->rate, $this->consum);
         $transitPrice = $transitService->price();
+        $details['transit_tax'] = $transitService->tax();
+        $details['transit_total'] = $transitService->totalPrice();
 
         // ۳. تجاوز از قدرت (دیماند)
         $abuseService = new AbuseOfPower($this->rate, $this->consum);
@@ -79,7 +81,7 @@ class BillEngine
         );
         $details['load_factor'] = $loadFactorService->percentage();
 
-        // ۱۱. عوارض برق ۱۰٪ با سرویس اختصاصی Charge
+        // ۱۱. عوارض برق ۱۰٪
         $chargeService = new Charge(
             $this->consum,
             $this->rate,
@@ -93,7 +95,7 @@ class BillEngine
         );
         $chargePrice = $chargeService->totalPrice();
 
-        // ۱۲. مالیات بر ارزش افزوده ۱۰٪ با سرویس اختصاصی TaxCalculator
+        // ۱۲. مالیات بر ارزش افزوده ۱۰٪
         $taxService = new TaxCalculator(
             $niabatService,
             $diffService,
@@ -107,7 +109,7 @@ class BillEngine
         );
         $taxPrice = $taxService->totalPrice();
 
-        // ۱۳. ساخت خروجی نهایی همراه با تزریق کامل سرویس‌ها
+        // ۱۳. ساخت خروجی نهایی با شیء ترانزیت
         return new BillResult(
             niabatPrice:              $niabatPrice,
             differencePrice:          $diffPrice,
@@ -120,15 +122,16 @@ class BillEngine
             unUsedPurchaseDeduction:  $unUsedDeduction,
             chargePrice:              $chargePrice,
             taxPrice:                 $taxPrice,
-            debt:                     (float) $this->consum->debt,
-            adjustment:               (float) $this->consum->adjustment,
+            debt:                     (float) ($this->consum->debt ?? 0),
+            adjustment:               (float) ($this->consum->adjustment ?? 0),
             details:                  $details,
             rate:                     $this->rate,
             consum:                   $this->consum,
             purchases:                $this->purchases,
             reactive:                 $reactiveService,
             loadFactor:               $loadFactorService,
-            customer:                 $this->customer
+            customer:                 $this->customer,
+            transit:                  $transitService // <-- شیء کامل ترانزیت اضافه شد
         );
     }
 }

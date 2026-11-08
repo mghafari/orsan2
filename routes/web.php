@@ -62,7 +62,7 @@ Route::prefix('reports')->name('reports.')->group(function () {
 Route::get('customers/{customer}/consumption-periods', [CustomerController::class, 'consumptionPeriods'])
     ->name('customers.consumption-periods');
 
-Route::get('/reports/bill/pdf', [\App\Http\Controllers\Report\BillController::class, 'exportPdf'])->name('reports.bill.pdf');
+Route::get('/reports/bill/pdf', [\App\Http\Controllers\Report\BillController::class, 'billPdf'])->name('reports.bill.pdf');
 
 
 

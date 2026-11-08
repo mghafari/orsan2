@@ -29,16 +29,18 @@ class Made16Calculator
             return 0;
         }
 
-        return round(($this->consum->total() * ($this->rate->made16Percent() / 100)),2);
+        return round(($this->consum->total() * ($this->rate->made16Percent() / 100)));
     }
 
     public function purchase(): float
     {
+
         return $this->purchases->renewable()->total();
     }
 
     public function totalPrice(): float
     {
+
         return $this->calculatedAmount() * $this->rate->renewableDiffRate();
     }
 

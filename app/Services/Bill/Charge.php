@@ -31,9 +31,10 @@ class Charge
         $transit = $this->transit->price();
         $powerPlantFuel = $this->powerPlantFuel->totalPrice();
 
+
         $adjustment = 0;
         if ((int) ($this->consumption->adjustment_type ?? 0) === 1) {
-            $adjustment = (float) ($this->consumption->adjustment ?? 0);
+            $adjustment = (float) (($this->consumption->adjustment +$this->consumption->transit_adjustment) ?? 0);
         }
 
 

@@ -19,6 +19,11 @@ class AbuseOfPower
 
     public function totalPrice()
     {
+        // اگر معافیت از محاسبه جریمه تجاوز ثبت شده باشد
+
+        if (isset($this->consumption->apply_abuse_penalty) && !$this->consumption->apply_abuse_penalty) {
+            return 0.0;
+        }
         if($this->consumption->usePower<= $this->consumption->contractPower )
         {
             return 0;

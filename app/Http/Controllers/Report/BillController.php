@@ -16,7 +16,9 @@ use Illuminate\Http\Request;
 use RuntimeException;
 use Spatie\Browsershot\Browsershot;
 use Spatie\LaravelPdf\Enums\Format;
-use Spatie\LaravelPdf\Facades\Pdf as SpatiePdf;
+    use Spatie\LaravelPdf\Facades\Pdf;
+
+use Spatie\LaravelPdf\Enums\Unit;;
 use App\Services\Bill\BillAuditService;
 
 class BillController extends Controller
@@ -65,6 +67,8 @@ class BillController extends Controller
 
         try {
             $bill = $this->billService->calculateForConsumption($consumption);
+
+
             $change = $this->billService->consumptionChangePercent($consumption);
             $profit = new PurchaseProfit($bill);
             $costPerKw = new CostPerKW($bill);
@@ -248,5 +252,80 @@ class BillController extends Controller
             ->format(Format::A4)
             ->landscape()
             ->name("bill-{$customer->id}-{$period->id}.pdf");
+    }
+
+
+
+
+    public function billPdf(Request $request)
+    {
+        $customerId = $request->input('customer_id', $request->input('customerId'));
+        $periodId   = $request->input('period_id', $request->input('periodTypeId'));
+
+        if (!$customerId || !$periodId) {
+            return back()->with('error', 'مشترک یا دوره مشخص نشده است.');
+        }
+
+        $customer = Customer::find($customerId);
+        $period   = Period::find($periodId);
+
+        if (!$customer || !$period) {
+            return back()->with('error', 'مشترک یا دوره انتخابی معتبر نیست.');
+        }
+
+        $consumption = Consumption::with(['purchases', 'customer', 'period'])
+            ->where('customer_id', $customer->id)
+            ->where('period_id', $period->id)
+            ->first();
+
+        if (!$consumption) {
+            return back()->with('error', 'هیچ رکورد مصرفی برای این مشترک در این دوره ثبت نشده است.');
+        }
+
+        try {
+            $bill             = $this->billService->calculateForConsumption($consumption);
+            $profit           = new PurchaseProfit($bill);
+            $costPerKw        = new CostPerKW($bill);
+            $rate             = $bill->rate;
+            $diffCalculator   = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
+            $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
+            $audit            = app(\App\Services\Bill\BillAuditService::class)->audit($bill);
+
+        } catch (\Throwable $e) {
+            return back()->with('error', 'خطا در محاسبه صورتحساب: ' . $e->getMessage());
+        }
+
+        $rows = [
+            ['label' => 'میان‌باری', 'key' => 'mid'],
+            ['label' => 'اوج‌‌بار', 'key' => 'peak'],
+            ['label' => 'کم‌باری', 'key' => 'low'],
+            ['label' => 'اوج جمعه', 'key' => 'friday'],
+        ];
+
+        $fileName = sprintf('Bill_%s_%s_%s.pdf', $customer->id, $period->year, str_pad($period->month, 2, '0', STR_PAD_LEFT));
+
+        return Pdf::view('report.pdf.bill', compact(
+            'bill',
+            'rows',
+            'customer',
+            'period',
+            'consumption',
+            'profit',
+            'costPerKw',
+            'rate',
+            'diffCalculator',
+            'niabatCalculator',
+            'audit'
+        ))
+            ->format(Format::A4)
+            ->margins(10, 10, 10, 10, Unit::Millimeter)
+            ->withBrowsershot(function (\Spatie\Browsershot\Browsershot $browsershot) {
+                // مسیر فایل chrome.exe در ویندوز
+                $browsershot->setChromePath('C:\Program Files\Google\Chrome\Application\chrome.exe');
+
+                // در صورت نیاز به غیرفعال‌سازی sandbox در ویندوز
+                $browsershot->noSandbox();
+            })
+            ->inline($fileName);
     }
 }

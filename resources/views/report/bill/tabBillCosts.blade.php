@@ -24,18 +24,19 @@
     $adjustment          = (float) $bill->adjustment;
     $totalPayable        = (float) $bill->totalPrice();
 
-    // ۲. داده‌های ترانزیت انرژی
-    $transitPriceBase    = (float) $bill->transitPrice;
-    $transitTaxPercent   = (float) ($bill->rate?->rate['tax_percent'] ?? 10);
-    $transitTax          = round($transitPriceBase * ($transitTaxPercent / 100));
-    $transitTotalWithTax = (float) $bill->transitPriceWithTax();
-    $transitRate         = (float) ($bill->rate?->rate['transit_rate'] ?? 841932);
+    // ۲. داده‌های ترانزیت انرژی با اولویت شیء TransitCalculator
+    $transitObj          = $bill->transit ?? null;
+    $transitPriceBase    = $transitObj ? (float) $transitObj->price() : (float) $bill->transitPrice;
+    $transitTaxPercent   = $transitObj ? (float) $transitObj->taxPercent() : (float) ($bill->rate?->rate['tax_percent'] ?? 10);
+    $transitTax          = $transitObj ? (float) $transitObj->tax() : (float) $bill->transitTax();
+    $transitAdj          = $transitObj ? (float) $transitObj->adjustment() : (float) ($bill->consum?->transit_adjustment ?? 0);
+    $transitTotalWithTax = $transitObj ? (float) $transitObj->totalPrice() : (float) $bill->transitTotalPrice();
+    $transitRate         = $transitObj ? (float) $transitObj->rate() : (float) ($bill->rate?->rate['transit_rate'] ?? 841932);
 
-    // واکشی پویای انرژی مشمول ترانزیت از سبد خریدها یا نرخ
-    $purchasesKwhTransit = method_exists($bill->purchases, 'totalKWh') ? $bill->purchases->totalKWh() : 0;
-    $transitKwh          = ($transitRate > 0 && $transitPriceBase > 0)
-        ? round($transitPriceBase / $transitRate)
-        : ($purchasesKwhTransit > 0 ? $purchasesKwhTransit : 0);
+    // محاسبه توان/انرژی مشمول ترانزیت
+    $transitKwh = $transitObj
+        ? $transitObj->amountCalculate()
+        : (($transitRate > 0 && $transitPriceBase > 0) ? round($transitPriceBase / $transitRate) : 0);
 
     // ۳. آماده‌سازی سطرهای تأمین به نیابت و مابه‌التفاوت
     $rateData  = $bill->rate?->rate ?? [];
@@ -111,7 +112,7 @@
                         ۳. هزینه ترانزیت انرژی (جابجایی توان در شبکه)
                     </h6>
                     <span class="badge bg-light text-muted border fs-12 fw-semibold">
-                        قراردادهای بورس و دوجانبه
+                        فاکتور شرکت مدیریت شبکه / برق منطقه‌ای
                     </span>
                 </div>
                 <div class="card-body p-3">
@@ -119,15 +120,15 @@
                         <table class="table table-sm table-borderless align-middle mb-0 fs-14">
                             <tbody>
                             <tr class="border-bottom">
-                                <td class="py-2 text-muted fw-semibold">میزان انرژی مشمول ترانزیت:</td>
+                                <td class="py-2 text-muted fw-semibold">مبنای توان مشمول ترانزیت:</td>
                                 <td class="py-2 text-end fw-bolder text-dark fs-15">
-                                    {{ $toFa($transitKwh) }} <span class="fs-12 fw-normal text-muted">kWh</span>
+                                    {{ $toFa($transitKwh) }} <span class="fs-12 fw-normal text-muted">kW</span>
                                 </td>
                             </tr>
                             <tr class="border-bottom">
-                                <td class="py-2 text-muted fw-semibold">نرخ تعرفه ترانزیت مصوب:</td>
+                                <td class="py-2 text-muted fw-semibold">نرخ تعرفه ترانزیت دوره:</td>
                                 <td class="py-2 text-end text-dark fs-15">
-                                    {{ $toFa($transitRate) }} <span class="fs-12 fw-normal text-muted">ریال / kWh</span>
+                                    {{ $toFa($transitRate) }} <span class="fs-12 fw-normal text-muted">ریال / kW</span>
                                 </td>
                             </tr>
                             <tr class="border-bottom">
@@ -137,13 +138,23 @@
                                 </td>
                             </tr>
                             <tr class="border-bottom">
-                                <td class="py-2 text-muted fw-semibold">مالیات بر ارزش افزوده ترانزیت ({{ $toFa($transitTaxPercent) }}٪):</td>
+                                <td class="py-2 text-muted fw-semibold">مالیات بر ارزش افزوده و عوارض ({{ $toFa($transitTaxPercent) }}٪):</td>
                                 <td class="py-2 text-end text-dark fs-15">
                                     {{ $toFa($transitTax) }} <span class="fs-12 fw-normal text-muted">ریال</span>
                                 </td>
                             </tr>
+
+                            @if($transitAdj != 0)
+                                <tr class="border-bottom">
+                                    <td class="py-2 text-muted fw-semibold">تعدیلات فاکتور ترانزیت:</td>
+                                    <td class="py-2 text-end fw-bold fs-15 {{ $transitAdj < 0 ? 'text-success' : 'text-danger' }}" dir="ltr">
+                                        {{ $transitAdj > 0 ? '+' : '' }}{{ $toFa($transitAdj) }} <span class="fs-12 fw-normal text-muted">ریال</span>
+                                    </td>
+                                </tr>
+                            @endif
+
                             <tr class="bg-light rounded">
-                                <td class="py-2 ps-2 fw-bolder text-dark fs-15">مجموع هزینه ترانزیت با مالیات:</td>
+                                <td class="py-2 ps-2 fw-bolder text-dark fs-15">مجموع کل قابل پرداخت ترانزیت:</td>
                                 <td class="py-2 pe-2 text-end fw-bolder text-primary fs-17">
                                     {{ $toFa($transitTotalWithTax) }} <span class="fs-12 fw-normal text-muted">ریال</span>
                                 </td>
@@ -154,7 +165,7 @@
 
                     <div class="p-3 bg-light rounded border mt-3 fs-13 text-muted">
                         <i class="ri-shield-check-line me-1 text-success"></i>
-                        هزینه ترانزیت مطابق آیین‌نامه دسترسی به شبکه و به ازای عبور برق خریداری‌شده از بورس و قراردادهای دوجانبه از خطوط شبکه انتقال و فوق‌توزیع تعیین و واریز می‌گردد.
+                        هزینه حق‌العمل عبور (ترانزیت) طبق ضوابط بازار برق و بر مبنای توان قراردادی یا مصرفی و به ازای ترانزیت قراردادهای خارج از بازار محاسبه می‌شود.
                     </div>
                 </div>
             </div>

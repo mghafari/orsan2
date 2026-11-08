@@ -48,9 +48,12 @@
 
                     <div class="col-md-4 col-12 text-md-end text-start mt-md-4 mt-2">
                         @if(isset($bill) && $bill)
-                            <button type="button" class="btn btn-sm btn-outline-secondary px-3 py-1" onclick="window.print()">
-                                <i class="ri-printer-line align-middle me-1"></i> چاپ گزارش
-                            </button>
+                            <a href="{{ route('reports.bill.pdf', ['customer_id' => request('customer_id'), 'period_id' => request('period_id')]) }}"
+                               target="_blank"
+                               class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 shadow-sm">
+                                <i class="ri-file-pdf-2-line fs-15"></i>
+                                <span>دریافت نسخه PDF رسمی</span>
+                            </a>
                         @endif
                     </div>
                 </form>
