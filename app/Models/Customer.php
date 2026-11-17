@@ -9,12 +9,13 @@ class Customer extends Model
     protected $fillable = [
         'name',
         'address',
-        // 'tariff_id', <-- این خط حذف شد
+
         'contracted_demand',
         'voltage_level',
         'meter_number',
         'bill_identifier',
         'payment_identifier',
+        'billing_structure_type'
     ];
 
     // رابطه جدید با گروه‌های مشترکین

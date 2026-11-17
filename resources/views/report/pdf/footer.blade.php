@@ -23,9 +23,11 @@
     </style>
 </head>
 <body>
-<div class="footer-wrap">
-    <span>سامانه مدیریت و ممیزی انرژی صنعتی اُرسان</span>
-    <span>صفحه <span class="pageNumber"></span> از <span class="totalPages"></span></span>
+<div class="page-footer">
+    <div style="display: flex; align-items: center; gap: 6px;">
+        <img src="{{ asset('assets/images/brand-logos/logosmall.png') }}" alt="logo" style="width: 60px; object-fit: contain; opacity: 0.8;">
+        <span>سامانه مدیریت و ممیزی انرژی صنعتی اُرسان - گزارش تحلیلی مشترک: {{ $customer->name }}</span>
+    </div>
 </div>
 </body>
 </html>

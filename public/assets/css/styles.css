@@ -23964,6 +23964,13 @@ a.link-underline-dark {
     overflow: hidden;
 }
 
+table.table td,
+table.table th,
+.table-custom-body td {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+}
+
 
 
 

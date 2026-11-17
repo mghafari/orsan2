@@ -14,14 +14,12 @@ class Rate
     public function differnceRate(): array
     {
         $main = $this->mainRate();
-       // dd(($main['mid'] ), ($this->rate['avg_mid_rate_market']) );
-
 
         return [
-            'mid'    => max(($main['mid'] - ($this->rate['avg_mid_rate_market'] ?? 0)), 0),
-            'peak'   => max(($main['peak'] - ($this->rate['avg_peak_rate_market'] ?? 0)), 0),
-            'low'    => max(($main['low'] - ($this->rate['avg_low_rate_market'] ?? 0)), 0),
-            'friday' => max(($main['friday'] - ($this->rate['avg_peak_rate_market'] ?? 0)), 0),
+            'mid'    => max(($main['mid']    - (float) ($this->rate['avg_mid_rate_market'] ?? 0)), 0),
+            'peak'   => max(($main['peak']   - (float) ($this->rate['avg_peak_rate_market'] ?? 0)), 0),
+            'low'    => max(($main['low']    - (float) ($this->rate['avg_low_rate_market'] ?? 0)), 0),
+            'friday' => max(($main['friday'] - (float) ($this->rate['avg_peak_rate_market'] ?? 0)), 0),
         ];
     }
 
@@ -31,7 +29,6 @@ class Rate
     public function mainRate(): array
     {
         $base = (float) ($this->rate['main_rate'] ?? 0);
-
 
         return [
             'mid'    => $base * (float) ($this->rate['mid_factor'] ?? 1),
@@ -46,14 +43,13 @@ class Rate
      */
     public function niabatRate(): array
     {
-
-        $factor = $this->rate['niabat_factor'];
+        $factor = (float) ($this->rate['niabat_factor'] ?? 1.3);
 
         return [
-            'mid'    =>round( (float) ($this->rate['max_wholesale_mid_rate_market'] ?? 0) * $factor ,2),
-            'peak'   => round( (float) ($this->rate['max_wholesale_peak_rate_market'] ?? 0) * $factor,2),
-            'low'    => round( (float) ($this->rate['max_wholesale_low_rate_market'] ?? 0) * $factor,2),
-            'friday' => round(  (float) ($this->rate['max_wholesale_peak_rate_market'] ?? 0) * $factor,2)
+            'mid'    => round((float) ($this->rate['max_wholesale_mid_rate_market'] ?? 0) * $factor, 2),
+            'peak'   => round((float) ($this->rate['max_wholesale_peak_rate_market'] ?? 0) * $factor, 2),
+            'low'    => round((float) ($this->rate['max_wholesale_low_rate_market'] ?? 0) * $factor, 2),
+            'friday' => round((float) ($this->rate['max_wholesale_peak_rate_market'] ?? 0) * $factor, 2),
         ];
     }
 
@@ -70,6 +66,28 @@ class Rate
             'low'    => (float) ($this->rate['avg_price_first_stock_board_low'] ?? 0) * $factor,
             'friday' => (float) ($this->rate['avg_price_first_stock_board_peak'] ?? 0) * $factor,
         ];
+    }
+
+    /**
+     * نرخ مابه‌التفاوت تابلوی برق آزاد (ECA Rate)
+     * پشتیبانی از نام‌گذاری‌های رایج در آرایه نرخ دوره
+     */
+    public function ECA_rate(): float
+    {
+        return (float) (
+            $this->rate['ECA_rate']
+            ?? $this->rate['eca_rate']
+            ?? $this->rate['ecaRate']
+            ?? 0
+        );
+    }
+
+    /**
+     * متد کمکی با نام‌گذاری camelCase برای دسترسی به نرخ ECA
+     */
+    public function ecaRate(): float
+    {
+        return $this->ECA_rate();
     }
 
     public function dayCount(): int
@@ -89,7 +107,7 @@ class Rate
 
     public function renewableDiffRate(): float
     {
-        return $this->renewableRate() - (float) ($this->rate['main_rate'] ?? 0);
+        return max($this->renewableRate() - (float) ($this->rate['main_rate'] ?? 0), 0);
     }
 
     public function made16Percent(): float
@@ -109,7 +127,7 @@ class Rate
 
     public function powerPlantFuel(): float
     {
-        return (float) round((($this->rate['tabsare14'] ?? 0) / 1.1),2);
+        return (float) round((($this->rate['tabsare14'] ?? 0) / 1.1), 2);
     }
 
     public function maxRateGreenbors(): float

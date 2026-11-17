@@ -29,8 +29,12 @@ class AbuseOfPower
             return 0;
         }
         $factor = ($this->consumption->usePower / $this->consumption->contractPower) - 1;
+     //   $factor = (6545.4545 / $this->consumption->contractPower) - 1;
+
+
         $rate = ($this->rate->maxRateGreenbors())*1.3;
         $use = $this->consumption->total();
+
         return $use * $rate * $factor;
 
     }

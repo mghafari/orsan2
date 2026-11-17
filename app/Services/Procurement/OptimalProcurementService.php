@@ -24,29 +24,33 @@ class OptimalProcurementService
     ];
 
     /**
-     * طراحی بهترین سبد خرید با کمترین مجموع هزینه (خرید + صورتحساب)
+     * طراحی بهترین سبد خرید با کمترین مجموع هزینه (خرید + صورتحساب + ترانزیت + مالیات)
      */
     public function optimize(Customer $customer, array $baseRateData, array $input): array
     {
         // ۱. اعمال تغییرات کاربر روی ساعات دوره و نرخ‌های پایه شیء Rate
         $mergedRateArray = $this->buildModifiedRateArray($baseRateData, $input);
-        $rate = new Rate($mergedRateArray);
+        $rate          = new Rate($mergedRateArray);
+        $vatMultiplier = $this->getVatMultiplier($rate);
 
-        // استخراج ساعات بازه‌ها
+        // استخراج ساعات کل دوره به تفکیک بازه
         $hours = [
-            'mid'    => max(0, (float) ($input['hours']['mid'] ?? $mergedRateArray['mid_hour_count'] ?? 240)),
-            'peak'   => max(0, (float) ($input['hours']['peak'] ?? $mergedRateArray['peak_hour_count'] ?? 120)),
-            'low'    => max(0, (float) ($input['hours']['low'] ?? $mergedRateArray['low_hour_count'] ?? 240)),
-            'friday' => max(0, (float) ($input['hours']['friday'] ?? $mergedRateArray['friday_hour_count'] ?? 60)),
+            'mid'    => max(0.0, (float) ($input['hours']['mid'] ?? $mergedRateArray['mid_hour_count'] ?? 240)),
+            'peak'   => max(0.0, (float) ($input['hours']['peak'] ?? $mergedRateArray['peak_hour_count'] ?? 120)),
+            'low'    => max(0.0, (float) ($input['hours']['low'] ?? $mergedRateArray['low_hour_count'] ?? 240)),
+            'friday' => max(0.0, (float) ($input['hours']['friday'] ?? $mergedRateArray['friday_hour_count'] ?? 60)),
         ];
 
         // ۲. ساخت ConsumData از روی مصرف ارسالی کاربر
         $consumption = [
-            'mid'    => max(0, (float) ($input['consumption']['mid'] ?? 0)),
-            'peak'   => max(0, (float) ($input['consumption']['peak'] ?? 0)),
-            'low'    => max(0, (float) ($input['consumption']['low'] ?? 0)),
-            'friday' => max(0, (float) ($input['consumption']['friday'] ?? 0)),
+            'mid'    => max(0.0, (float) ($input['consumption']['mid'] ?? 0)),
+            'peak'   => max(0.0, (float) ($input['consumption']['peak'] ?? 0)),
+            'low'    => max(0.0, (float) ($input['consumption']['low'] ?? 0)),
+            'friday' => max(0.0, (float) ($input['consumption']['friday'] ?? 0)),
         ];
+
+        $contractPower = (float) ($input['contract_power'] ?? $customer->contracted_demand ?? 0);
+        $usePower      = (float) ($input['use_power'] ?? $contractPower);
 
         $tempConsumptionModel = new Consumption([
             'customer_id'     => $customer->id,
@@ -56,31 +60,36 @@ class OptimalProcurementService
             'all_low_use'     => $consumption['low'],
             'all_friday_use'  => $consumption['friday'],
             'reactive_use'    => (float) ($input['reactive_use'] ?? 0),
-            'contract_power'  => (float) ($input['contract_power'] ?? $customer->contracted_demand ?? 0),
-            'use_power'       => (float) ($input['use_power'] ?? $customer->contracted_demand ?? 0),
+            'contract_power'  => $contractPower,
+            'use_power'       => $usePower,
             'debt'            => 0,
             'adjustment'      => 0,
             'adjustment_type' => 0,
         ]);
         $consumData = ConsumData::fromModel($tempConsumptionModel);
 
-        // ۳. تبدیل خریدهای اجباری/قبلی مشترک به اشیاء PurchaseData
-        $mandatoryPurchaseItems = $this->buildMandatoryPurchaseItems($input['existing'] ?? []);
-        $mandatoryCost = $this->calculatePurchaseItemsCost($mandatoryPurchaseItems);
+        // ۳. نرمال‌سازی خریدهای اجباری/قبلی مشترک
+        $existingRows           = $input['existing_purchases'] ?? $input['existing'] ?? [];
+        $normalizedExisting     = $this->normalizeExistingPurchases($existingRows);
+        $mandatoryPurchaseItems = $normalizedExisting['items'];
+        $mandatoryCost          = $normalizedExisting['cost'];
+        $mandatoryVat           = round($mandatoryCost * ($vatMultiplier - 1));
+        $existingSlotTotals     = $normalizedExisting['slot_kwh'];
+        $existingRenewableKwh   = $normalizedExisting['renewable_kwh'];
 
-        // ۴. محاسبه صورتحساب پایه (بدون هیچ خرید جدید؛ فقط با خریدهای اجباری قبلی)
-        $baselineBag  = new PurchasesBag($mandatoryPurchaseItems);
-        $baselineBill = (new BillEngine($rate, $consumData, $baselineBag, $customer))->calculate();
-        $baselineSystemCost = $mandatoryCost + $this->getBillPayableWithTransit($baselineBill);
+        // ۴. محاسبه صورتحساب پایه (فقط با خریدهای اجباری قبلی)
+        $baselineBag        = new PurchasesBag($mandatoryPurchaseItems);
+        $baselineBill       = (new BillEngine($rate, $consumData, $baselineBag, $customer))->calculate();
+        $baselineSystemCost = $mandatoryCost + $mandatoryVat + $this->getBillPayableWithTransit($baselineBill);
 
         // ۵. آماده‌سازی نرخ‌های پیشنهادی خرید جدید (نرخ اوج جمعه = نرخ اوج بار)
         $offerRates = [
-            'renewable' => max(0, (float) ($input['offer_rates']['renewable'] ?? 0)),
-            'flat'      => max(0, (float) ($input['offer_rates']['flat'] ?? 0)),
-            'mid'       => max(0, (float) ($input['offer_rates']['mid'] ?? 0)),
-            'peak'      => max(0, (float) ($input['offer_rates']['peak'] ?? 0)),
-            'low'       => max(0, (float) ($input['offer_rates']['low'] ?? 0)),
-            'friday'    => max(0, (float) ($input['offer_rates']['peak'] ?? 0)), // نرخ اوج جمعه با اوج بار یکسان است
+            'renewable' => max(0.0, (float) ($input['offer_rates']['renewable'] ?? 0)),
+            'flat'      => max(0.0, (float) ($input['offer_rates']['flat'] ?? 0)),
+            'mid'       => max(0.0, (float) ($input['offer_rates']['mid'] ?? 0)),
+            'peak'      => max(0.0, (float) ($input['offer_rates']['peak'] ?? 0)),
+            'low'       => max(0.0, (float) ($input['offer_rates']['low'] ?? 0)),
+            'friday'    => max(0.0, (float) ($input['offer_rates']['peak'] ?? 0)),
         ];
 
         $allowed = [
@@ -89,37 +98,41 @@ class OptimalProcurementService
             'slot'      => (bool) ($input['allowed']['slot'] ?? true),
         ];
 
-        $includeFridayInFlat = (bool) ($input['include_friday_in_flat'] ?? true);
+        $includeFridayInFlat = (bool) ($input['include_friday_in_flat'] ?? false);
         $enforceBasket       = (bool) ($input['enforce_basket'] ?? false);
 
-        // ۶. تولید کاندیداهای خرید تجدیدپذیر (عدم خرید یا پوشش تعهد ماده ۱۶)
+        // ۶. تولید کاندیداهای خرید تجدیدپذیر (عدم خرید یا پوشش تعهد ماده ۱۶ به صورت بار ثابت)
         $renewableCandidates = $this->buildRenewableCandidates(
             $consumption,
-            $input['existing'] ?? [],
+            $hours,
+            $existingRenewableKwh,
             $rate,
             $offerRates['renewable'],
-            $allowed['renewable']
+            $allowed['renewable'],
+            $includeFridayInFlat
         );
 
         // ۷. جستجوی شبکه نقاط عطف (Piecewise Breakpoints) برای یافتن کمترین هزینه کل
         $bestEvaluation = null;
 
         foreach ($renewableCandidates as $renOption) {
-            // محاسبه مصرف باقی‌مانده هر بازه پس از کسر خرید اجباری و تجدیدپذیر
+            // کسری خالص مصرف هر بازه پس از کسر خریدهای قبلی و تجدیدپذیر
             $remainingSlotCons = [];
             foreach (self::SLOTS as $s) {
-                $existSlot = (float) ($input['existing'][$s] ?? 0);
-                $renSlot   = (float) ($renOption['slots'][$s] ?? 0);
-                $remainingSlotCons[$s] = max(0, $consumption[$s] - $existSlot - $renSlot);
+                $existSlot = $existingSlotTotals[$s] ?? 0.0;
+                $renSlot   = (float) ($renOption['slots'][$s] ?? 0.0);
+                $remainingSlotCons[$s] = max(0.0, $consumption[$s] - $existSlot - $renSlot);
             }
 
-            // استخراج نقاط شکست توان پایه بار ثابت (kW)
+            $canBuyFlat = $allowed['flat'] && ($offerRates['flat'] > 0);
+
             $flatKwCandidates = $this->buildFlatPowerCandidates(
                 $remainingSlotCons,
                 $hours,
-                $allowed['flat'],
+                $canBuyFlat,
                 $includeFridayInFlat,
-                $enforceBasket
+                $enforceBasket && $canBuyFlat,
+                $contractPower
             );
 
             foreach ($flatKwCandidates as $flatKw) {
@@ -129,6 +142,7 @@ class OptimalProcurementService
                     $remainingSlotCons,
                     $mandatoryPurchaseItems,
                     $mandatoryCost,
+                    $mandatoryVat,
                     $hours,
                     $offerRates,
                     $allowed['slot'],
@@ -138,7 +152,18 @@ class OptimalProcurementService
                     $customer
                 );
 
-                if ($bestEvaluation === null || $eval['total_system_cost'] < $bestEvaluation['total_system_cost']) {
+                if ($bestEvaluation === null) {
+                    $bestEvaluation = $eval;
+                    continue;
+                }
+
+                $costDiff = $bestEvaluation['economic_outflow'] - $eval['economic_outflow'];
+
+                // انتخاب سناریوی ارزان‌تر؛ و در صورت تساوی هزینه (اختلاف کمتر از ۱۰۰۰ ریال)، اولویت با بار ثابت کمتر (تامین بازه‌ای)
+                $isStrictlyCheaper = $costDiff > 1000;
+                $isTieWithLessFlat = (abs($costDiff) <= 1000) && ($eval['flat']['power_kw'] < $bestEvaluation['flat']['power_kw']);
+
+                if ($isStrictlyCheaper || $isTieWithLessFlat) {
                     $bestEvaluation = $eval;
                 }
             }
@@ -148,7 +173,7 @@ class OptimalProcurementService
         $renewableAnalysis = $this->explainRenewableDecision(
             $bestEvaluation['renewable'],
             $consumption,
-            $input['existing'] ?? [],
+            $existingRenewableKwh,
             $rate,
             $offerRates['renewable'],
             $allowed['renewable']
@@ -157,14 +182,15 @@ class OptimalProcurementService
         // ۹. ساخت جدول موازنه انرژی به تفکیک ۴ بازه
         $slotBalanceTable = $this->buildSlotBalanceTable(
             $consumption,
-            $input['existing'] ?? [],
+            $existingSlotTotals,
             $hours,
             $bestEvaluation,
             $rate
         );
 
         $optimalSystemCost = $bestEvaluation['total_system_cost'];
-        $netSavings        = max(0, $baselineSystemCost - $optimalSystemCost);
+        $rawDiff           = $baselineSystemCost - $optimalSystemCost;
+        $netSavings        = max(0.0, $rawDiff);
 
         return [
             'purchases' => [
@@ -173,21 +199,25 @@ class OptimalProcurementService
                 'slot'      => $bestEvaluation['slot'],
             ],
             'slot_balance'   => $slotBalanceTable,
-            'simulated_bill' => $bestEvaluation['bill_result'], // شیء کامل BillResult
-            'baseline_bill'  => $baselineBill,                  // شیء کامل BillResult حالت پایه
+            'simulated_bill' => $bestEvaluation['bill_result'],
+            'baseline_bill'  => $baselineBill,
             'financial_summary' => [
                 'mandatory_purchase_cost' => round($mandatoryCost),
+                'mandatory_purchase_vat'  => round($mandatoryVat),
                 'new_renewable_cost'      => round($bestEvaluation['renewable']['cost']),
                 'new_flat_cost'           => round($bestEvaluation['flat']['cost']),
                 'new_slot_cost'           => round($bestEvaluation['slot']['cost']),
                 'total_new_purchase_cost' => round($bestEvaluation['new_purchase_cost']),
+                'new_purchase_vat'        => round($bestEvaluation['new_purchase_vat']),
                 'simulated_bill_payable'  => round($bestEvaluation['bill_result']->currentPeriodTotal()),
                 'simulated_transit_total' => round($bestEvaluation['bill_result']->transitPriceWithTax()),
                 'optimal_total_outflow'   => round($optimalSystemCost),
                 'baseline_total_outflow'  => round($baselineSystemCost),
                 'net_profit'              => round($netSavings),
+                'raw_net_diff'            => round($rawDiff),
+                'is_profitable'           => $rawDiff >= 0,
                 'profit_percent'          => $baselineSystemCost > 0
-                    ? round(($netSavings / $baselineSystemCost) * 100, 2)
+                    ? round(($rawDiff / $baselineSystemCost) * 100, 2)
                     : 0,
             ],
             'applied_hours' => $hours,
@@ -196,7 +226,7 @@ class OptimalProcurementService
     }
 
     /**
-     * ارزیابی دقیق یک ترکیب از (تجدیدپذیر + بار ثابت + بار بازه‌ای) با اجرای مستقیم BillEngine
+     * ارزیابی دقیق یک ترکیب از (تجدیدپذیر + بار ثابت + بار بازه‌ای) با BillEngine
      */
     protected function evaluateCombination(
         float $flatKw,
@@ -204,6 +234,7 @@ class OptimalProcurementService
         array $remainingSlotCons,
         array $mandatoryPurchaseItems,
         float $mandatoryCost,
+        float $mandatoryVat,
         array $hours,
         array $offerRates,
         bool $slotAllowed,
@@ -213,8 +244,9 @@ class OptimalProcurementService
         Customer $customer
     ): array {
         $activeFlatSlots = $includeFridayInFlat ? self::SLOTS : ['mid', 'peak', 'low'];
+        $vatMultiplier   = $this->getVatMultiplier($rate);
 
-        // ۱. محاسبه انرژی بار ثابت در هر بازه بر اساس ساعت آن بازه
+        // ۱. محاسبه انرژی بار ثابت در هر بازه
         $flatSlotsKwh = [];
         $totalFlatKwh = 0.0;
         foreach (self::SLOTS as $s) {
@@ -224,89 +256,91 @@ class OptimalProcurementService
         }
         $flatCost = round($totalFlatKwh * $offerRates['flat']);
 
-        // ۲. تصمیم‌گیری خرید بار بازه‌ای برای کسری باقیمانده هر بازه
+        // ۲. تصمیم‌گیری تجمعی خرید بار بازه‌ای فقط تا سقف کسری خالص باقیمانده هر بازه
         $slotSlotsKwh = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
         $totalSlotKwh = 0.0;
         $slotCost     = 0.0;
 
         if ($slotAllowed) {
-            foreach (self::SLOTS as $s) {
-                $deficit = max(0, $remainingSlotCons[$s] - $flatSlotsKwh[$s]);
+            $niabatRates  = $rate->niabatRate();
+            $orderedSlots = self::SLOTS;
+            usort($orderedSlots, fn(string $a, string $b) => ($niabatRates[$b] ?? 0) <=> ($niabatRates[$a] ?? 0));
+
+            $currentOutflow = $this->calculateEconomicScenarioOutflow(
+                $renOption,
+                $flatSlotsKwh,
+                $offerRates['flat'],
+                $slotSlotsKwh,
+                $offerRates,
+                $remainingSlotCons,
+                $mandatoryPurchaseItems,
+                $rate,
+                $consumData,
+                $customer
+            );
+
+            foreach ($orderedSlots as $s) {
+                $deficit = max(0.0, round($remainingSlotCons[$s] - $flatSlotsKwh[$s], 2));
                 $sRate   = $offerRates[$s];
 
                 if ($deficit > 0 && $sRate > 0) {
-                    // مقایسه دقیق با BillEngine: آیا خرید این کسری با نرخ بازه‌ای، جمع کل هزینه را کاهش می‌دهد؟
-                    $costIfNotBought = $this->testSingleSlotWithEngine(
-                        $s, 0.0, $sRate, $flatSlotsKwh, $offerRates['flat'], $renOption, $mandatoryPurchaseItems, $rate, $consumData, $customer
-                    );
-                    $costIfBought = $this->testSingleSlotWithEngine(
-                        $s, $deficit, $sRate, $flatSlotsKwh, $offerRates['flat'], $renOption, $mandatoryPurchaseItems, $rate, $consumData, $customer
+                    $candidateSlots     = $slotSlotsKwh;
+                    $candidateSlots[$s] = $deficit;
+
+                    $candidateOutflow = $this->calculateEconomicScenarioOutflow(
+                        $renOption,
+                        $flatSlotsKwh,
+                        $offerRates['flat'],
+                        $candidateSlots,
+                        $offerRates,
+                        $remainingSlotCons,
+                        $mandatoryPurchaseItems,
+                        $rate,
+                        $consumData,
+                        $customer
                     );
 
-                    if ($costIfBought < $costIfNotBought) {
-                        $slotSlotsKwh[$s] = round($deficit, 2);
-                        $totalSlotKwh    += $slotSlotsKwh[$s];
-                        $slotCost        += round($slotSlotsKwh[$s] * $sRate);
+                    if ($candidateOutflow < $currentOutflow) {
+                        $slotSlotsKwh[$s] = $deficit;
+                        $totalSlotKwh    += $deficit;
+                        $slotCost        += round($deficit * $sRate);
+                        $currentOutflow   = $candidateOutflow;
                     }
                 }
             }
         }
 
-        // ۳. ساخت کالکشن PurchaseData و اجرای نهایی BillEngine برای این سناریو
-        $allItems = $mandatoryPurchaseItems;
-
-        if ($renOption['total_kwh'] > 0) {
-            $allItems[] = new PurchaseData(
-                peak:       $renOption['slots']['peak'],
-                mid:        $renOption['slots']['mid'],
-                low:        $renOption['slots']['low'],
-                friday:     $renOption['slots']['friday'],
-                rate:       $renOption['rate'],
-                ratePeak:   $renOption['rate'],
-                rateMid:    $renOption['rate'],
-                rateLow:    $renOption['rate'],
-                rateFriday: $renOption['rate'],
-                type:       Purchase::TYPE_GREEN_BOURSE ?? 3
+        // ۳. هزینه اقتصادی واقعی (بدون احتساب تخفیف مابه‌التفاوت روی مازاد مصرف‌نشده) جهت مقایسه عادلانه سناریوها
+        $economicOutflow = $mandatoryCost + $mandatoryVat + $this->calculateEconomicScenarioOutflow(
+                $renOption,
+                $flatSlotsKwh,
+                $offerRates['flat'],
+                $slotSlotsKwh,
+                $offerRates,
+                $remainingSlotCons,
+                $mandatoryPurchaseItems,
+                $rate,
+                $consumData,
+                $customer
             );
-        }
 
-        if ($totalFlatKwh > 0) {
-            $allItems[] = new PurchaseData(
-                peak:       $flatSlotsKwh['peak'],
-                mid:        $flatSlotsKwh['mid'],
-                low:        $flatSlotsKwh['low'],
-                friday:     $flatSlotsKwh['friday'],
-                rate:       $offerRates['flat'],
-                ratePeak:   $offerRates['flat'],
-                rateMid:    $offerRates['flat'],
-                rateLow:    $offerRates['flat'],
-                rateFriday: $offerRates['flat'],
-                type:       Purchase::TYPE_BOURSE ?? 2
-            );
-        }
-
-        if ($totalSlotKwh > 0) {
-            $avgSlotRate = ($totalSlotKwh > 0) ? round($slotCost / $totalSlotKwh, 2) : 0;
-            $allItems[] = new PurchaseData(
-                peak:       $slotSlotsKwh['peak'],
-                mid:        $slotSlotsKwh['mid'],
-                low:        $slotSlotsKwh['low'],
-                friday:     $slotSlotsKwh['friday'],
-                rate:       $avgSlotRate,
-                ratePeak:   $offerRates['peak'],
-                rateMid:    $offerRates['mid'],
-                rateLow:    $offerRates['low'],
-                rateFriday: $offerRates['friday'],
-                type:       Purchase::TYPE_BILATERAL ?? 1
-            );
-        }
+        // ۴. اجرای نهایی BillEngine با مقادیر واقعی سبد انتخاب‌شده برای نمایش در صورتحساب
+        $allItems = $this->assemblePurchaseItems(
+            $mandatoryPurchaseItems,
+            $renOption,
+            $flatSlotsKwh,
+            $offerRates['flat'],
+            $slotSlotsKwh,
+            $offerRates
+        );
 
         $bag        = new PurchasesBag($allItems);
         $billResult = (new BillEngine($rate, $consumData, $bag, $customer))->calculate();
 
         $newPurchaseCost = $renOption['cost'] + $flatCost + $slotCost;
+        $newPurchaseVat  = round($newPurchaseCost * ($vatMultiplier - 1));
         $billOutflow     = $this->getBillPayableWithTransit($billResult);
-        $totalSystemCost = $mandatoryCost + $newPurchaseCost + $billOutflow;
+        $totalSystemCost = $mandatoryCost + $mandatoryVat + $newPurchaseCost + $newPurchaseVat + $billOutflow;
 
         return [
             'renewable'         => $renOption,
@@ -331,74 +365,159 @@ class OptimalProcurementService
             ],
             'bill_result'       => $billResult,
             'new_purchase_cost' => $newPurchaseCost,
+            'new_purchase_vat'  => $newPurchaseVat,
             'total_system_cost' => $totalSystemCost,
+            'economic_outflow'  => $economicOutflow,
         ];
     }
 
     /**
-     * تست سریع اثر خرید بازه‌ای یک بازه روی BillEngine
+     * محاسبه هزینه سناریو با تفکیک بخش مصرف‌شده (مشمول کاهش قبض) و بخش مازاد (مشمول بازخرید ۷۵٪)
      */
-    protected function testSingleSlotWithEngine(
-        string $slot,
-        float $slotKwh,
-        float $slotRate,
+    protected function calculateEconomicScenarioOutflow(
+        array $renOption,
         array $flatSlotsKwh,
         float $flatRate,
-        array $renOption,
+        array $slotSlotsKwh,
+        array $offerRates,
+        array $remainingSlotCons,
         array $mandatoryItems,
         Rate $rate,
         ConsumData $consumData,
         Customer $customer
     ): float {
+        $vatMultiplier = $this->getVatMultiplier($rate);
+        $unUsedRates   = $rate->unUsedRate();
+
+        // جداسازی مقدار مصرف‌شده از مازاد عدم مصرف برای بار ثابت و بار بازه‌ای
+        $consumedFlat = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $consumedSlot = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $surplusRefundWithVat = 0.0;
+
+        foreach (self::SLOTS as $s) {
+            $rem = $remainingSlotCons[$s] ?? 0.0;
+
+            $cFlat = min($flatSlotsKwh[$s] ?? 0.0, $rem);
+            $remAfterFlat = max(0.0, $rem - $cFlat);
+            $cSlot = min($slotSlotsKwh[$s] ?? 0.0, $remAfterFlat);
+
+            $consumedFlat[$s] = $cFlat;
+            $consumedSlot[$s] = $cSlot;
+
+            $totalNewInSlot = ($flatSlotsKwh[$s] ?? 0.0) + ($slotSlotsKwh[$s] ?? 0.0);
+            $surplusInSlot  = max(0.0, $totalNewInSlot - ($cFlat + $cSlot));
+
+            if ($surplusInSlot > 0) {
+                $refundRate = (float) ($unUsedRates[$s] ?? 0.0);
+                $surplusRefundWithVat += ($surplusInSlot * $refundRate * $vatMultiplier);
+            }
+        }
+
+        $items = $this->assemblePurchaseItems(
+            $mandatoryItems,
+            $renOption,
+            $consumedFlat,
+            $flatRate,
+            $consumedSlot,
+            $offerRates
+        );
+
+        $bag  = new PurchasesBag($items);
+        $bill = (new BillEngine($rate, $consumData, $bag, $customer))->calculate();
+
+        $totalFlatCost = array_sum($flatSlotsKwh) * $flatRate;
+        $totalSlotCost = 0.0;
+        foreach (self::SLOTS as $s) {
+            $totalSlotCost += ($slotSlotsKwh[$s] ?? 0.0) * ($offerRates[$s] ?? 0.0);
+        }
+
+        $newPurchaseGross = ($renOption['cost'] + $totalFlatCost + $totalSlotCost) * $vatMultiplier;
+
+        return $newPurchaseGross + $this->getBillPayableWithTransit($bill) - $surplusRefundWithVat;
+    }
+
+    /**
+     * ساخت یکپارچه آرایه PurchaseData برای سناریو
+     */
+    protected function assemblePurchaseItems(
+        array $mandatoryItems,
+        array $renOption,
+        array $flatSlotsKwh,
+        float $flatRate,
+        array $slotSlotsKwh,
+        array $offerRates
+    ): array {
         $items = $mandatoryItems;
 
-        if ($renOption['total_kwh'] > 0) {
+        if (($renOption['total_kwh'] ?? 0) > 0) {
             $items[] = new PurchaseData(
-                peak: $renOption['slots']['peak'], mid: $renOption['slots']['mid'],
-                low: $renOption['slots']['low'], friday: $renOption['slots']['friday'],
-                rate: $renOption['rate'], ratePeak: $renOption['rate'], rateMid: $renOption['rate'],
-                rateLow: $renOption['rate'], rateFriday: $renOption['rate'],
-                type: Purchase::TYPE_GREEN_BOURSE ?? 3
+                peak:       $renOption['slots']['peak'],
+                mid:        $renOption['slots']['mid'],
+                low:        $renOption['slots']['low'],
+                friday:     $renOption['slots']['friday'],
+                rate:       $renOption['rate'],
+                ratePeak:   $renOption['rate'],
+                rateMid:    $renOption['rate'],
+                rateLow:    $renOption['rate'],
+                rateFriday: $renOption['rate'],
+                type:       Purchase::TYPE_GREEN_BOURSE ?? 3
             );
         }
 
         if (array_sum($flatSlotsKwh) > 0) {
             $items[] = new PurchaseData(
-                peak: $flatSlotsKwh['peak'], mid: $flatSlotsKwh['mid'],
-                low: $flatSlotsKwh['low'], friday: $flatSlotsKwh['friday'],
-                rate: $flatRate, ratePeak: $flatRate, rateMid: $flatRate,
-                rateLow: $flatRate, rateFriday: $flatRate,
-                type: Purchase::TYPE_BOURSE ?? 2
+                peak:       $flatSlotsKwh['peak'],
+                mid:        $flatSlotsKwh['mid'],
+                low:        $flatSlotsKwh['low'],
+                friday:     $flatSlotsKwh['friday'],
+                rate:       $flatRate,
+                ratePeak:   $flatRate,
+                rateMid:    $flatRate,
+                rateLow:    $flatRate,
+                rateFriday: $flatRate,
+                type:       Purchase::TYPE_BILATERAL ?? 1
             );
         }
 
-        if ($slotKwh > 0) {
-            $sArr = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
-            $sArr[$slot] = $slotKwh;
+        $totalSlotKwh = array_sum($slotSlotsKwh);
+        if ($totalSlotKwh > 0) {
+            $slotCost = 0.0;
+            foreach (self::SLOTS as $s) {
+                $slotCost += $slotSlotsKwh[$s] * $offerRates[$s];
+            }
+            $avgSlotRate = round($slotCost / $totalSlotKwh, 2);
+
             $items[] = new PurchaseData(
-                peak: $sArr['peak'], mid: $sArr['mid'], low: $sArr['low'], friday: $sArr['friday'],
-                rate: $slotRate, ratePeak: $slotRate, rateMid: $slotRate, rateLow: $slotRate, rateFriday: $slotRate,
-                type: Purchase::TYPE_BILATERAL ?? 1
+                peak:       $slotSlotsKwh['peak'],
+                mid:        $slotSlotsKwh['mid'],
+                low:        $slotSlotsKwh['low'],
+                friday:     $slotSlotsKwh['friday'],
+                rate:       $avgSlotRate,
+                ratePeak:   $offerRates['peak'],
+                rateMid:    $offerRates['mid'],
+                rateLow:    $offerRates['low'],
+                rateFriday: $offerRates['friday'],
+                type:       Purchase::TYPE_BILATERAL ?? 1
             );
         }
 
-        $bag  = new PurchasesBag($items);
-        $bill = (new BillEngine($rate, $consumData, $bag, $customer))->calculate();
-
-        return ($slotKwh * $slotRate) + $this->getBillPayableWithTransit($bill);
+        return $items;
     }
 
     /**
-     * ساخت گزینه‌های کاندید برای تجدیدپذیر (۰ یا پوشش کامل سهمیه ماده ۱۶)
+     * ساخت گزینه‌های کاندید برای تجدیدپذیر (۰ یا پوشش کامل سهمیه ماده ۱۶ به صورت بار ثابت)
      */
     protected function buildRenewableCandidates(
         array $consumption,
-        array $existing,
+        array $hours,
+        float $existingRenewableKwh,
         Rate $rate,
         float $offerRate,
-        bool $isAllowed
+        bool $isAllowed,
+        bool $includeFridayInFlat = false
     ): array {
         $zeroOption = [
+            'power_kw'  => 0.0,
             'total_kwh' => 0.0,
             'rate'      => $offerRate,
             'cost'      => 0.0,
@@ -409,28 +528,55 @@ class OptimalProcurementService
             return [$zeroOption];
         }
 
-        $made16Percent = $rate->made16Percent(); // مثلاً 4 یا 5 درصد
+        $made16Percent = (float) $rate->made16Percent();
         $totalCons     = array_sum($consumption);
         $requiredTotal = round($totalCons * ($made16Percent / 100), 2);
-        $existingRen   = max(0, (float) ($existing['renewable'] ?? 0));
-        $neededTotal   = max(0, $requiredTotal - $existingRen);
+        $neededTotal   = max(0.0, round($requiredTotal - $existingRenewableKwh, 2));
 
         if ($neededTotal <= 0) {
             return [$zeroOption];
         }
 
-        // توزیع خرید تجدیدپذیر بین بازه‌ها به نسبت مصرف
-        $slots = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
-        if ($totalCons > 0) {
-            foreach (self::SLOTS as $s) {
-                $slots[$s] = round($neededTotal * ($consumption[$s] / $totalCons), 2);
+        $useFridayInRen = $includeFridayInFlat && (($consumption['friday'] ?? 0) > 0);
+        $activeRenSlots = $useFridayInRen ? self::SLOTS : ['mid', 'peak', 'low'];
+
+        $activeHours = 0.0;
+        foreach ($activeRenSlots as $s) {
+            $activeHours += (float) ($hours[$s] ?? 0);
+        }
+
+        if ($activeHours <= 0) {
+            $activeRenSlots = self::SLOTS;
+            $activeHours    = array_sum($hours);
+        }
+
+        $slots   = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $powerKw = 0.0;
+
+        if ($activeHours > 0) {
+            $powerKw      = $neededTotal / $activeHours;
+            $allocatedSum = 0.0;
+            $maxHourSlot  = $activeRenSlots[0];
+
+            foreach ($activeRenSlots as $s) {
+                if (($hours[$s] ?? 0) > ($hours[$maxHourSlot] ?? 0)) {
+                    $maxHourSlot = $s;
+                }
+                $slots[$s]     = round($powerKw * ($hours[$s] ?? 0), 2);
+                $allocatedSum += $slots[$s];
+            }
+
+            $roundingDiff = round($neededTotal - $allocatedSum, 2);
+            if ($roundingDiff != 0.0) {
+                $slots[$maxHourSlot] = round($slots[$maxHourSlot] + $roundingDiff, 2);
             }
         }
 
         $fullOption = [
-            'total_kwh' => round(array_sum($slots), 2),
+            'power_kw'  => round($powerKw, 2),
+            'total_kwh' => $neededTotal,
             'rate'      => $offerRate,
-            'cost'      => round(array_sum($slots) * $offerRate),
+            'cost'      => round($neededTotal * $offerRate),
             'slots'     => $slots,
         ];
 
@@ -445,7 +591,8 @@ class OptimalProcurementService
         array $hours,
         bool $flatAllowed,
         bool $includeFridayInFlat,
-        bool $enforceBasket
+        bool $enforceBasket,
+        float $contractPower = 0.0
     ): array {
         if (!$flatAllowed) {
             return [0.0];
@@ -457,8 +604,11 @@ class OptimalProcurementService
         foreach ($activeSlots as $s) {
             $h = $hours[$s] ?? 0;
             if ($h > 0 && $remainingSlotCons[$s] > 0) {
-                // توان دقیقی که در آن بازه $s صددرصد اشباع می‌شود
-                $breakpoints[] = round($remainingSlotCons[$s] / $h, 4);
+                $kw = round($remainingSlotCons[$s] / $h, 4);
+                if ($contractPower > 0) {
+                    $kw = min($kw, $contractPower);
+                }
+                $breakpoints[] = $kw;
             }
         }
 
@@ -469,7 +619,6 @@ class OptimalProcurementService
             return [0.0];
         }
 
-        // اگر الزام سبد خرید فعال باشد، حتماً ابتدا باید حداقل پایه بار ثابت تخصیص یابد (حذف نقطه 0)
         if ($enforceBasket) {
             return $breakpoints;
         }
@@ -478,59 +627,85 @@ class OptimalProcurementService
     }
 
     /**
-     * تبدیل آرایه چندردیفه خریدهای اجباری/قبلی به اشیاء PurchaseData
+     * نرمال‌سازی خریدهای قبلی: تولید PurchaseData، محاسبه هزینه، تجمیع بازه‌ها و تفکیک تجدیدپذیر
      */
-    protected function buildMandatoryPurchaseItems(array $existingRows): array
+    protected function normalizeExistingPurchases(array $existingRows): array
     {
-        $items = [];
+        $items        = [];
+        $totalCost    = 0.0;
+        $slotKwh      = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $renewableKwh = 0.0;
+        $greenType    = Purchase::TYPE_GREEN_BOURSE ?? 3;
 
         foreach ($existingRows as $row) {
-            $mid    = max(0, (float) ($row['mid_usage'] ?? 0));
-            $peak   = max(0, (float) ($row['peak_usage'] ?? 0));
-            $low    = max(0, (float) ($row['low_usage'] ?? 0));
-            $friday = max(0, (float) ($row['friday_usage'] ?? 0));
-            $rate   = max(0, (float) ($row['rate'] ?? 0));
-            $type   = (int) ($row['type'] ?? Purchase::TYPE_BILATERAL);
+            if (!is_array($row)) {
+                continue;
+            }
 
-            if (($mid + $peak + $low + $friday) > 0) {
-                $items[] = new PurchaseData(
-                    peak:       $peak,
-                    mid:        $mid,
-                    low:        $low,
-                    friday:     $friday,
-                    rate:       $rate,
-                    ratePeak:   (float) ($row['peak_rate'] ?? $rate),
-                    rateMid:    (float) ($row['mid_rate'] ?? $rate),
-                    rateLow:    (float) ($row['low_rate'] ?? $rate),
-                    rateFriday: (float) ($row['friday_rate'] ?? $rate),
-                    type:       $type
-                );
+            $mid    = max(0.0, (float) ($row['mid_usage'] ?? 0));
+            $peak   = max(0.0, (float) ($row['peak_usage'] ?? 0));
+            $low    = max(0.0, (float) ($row['low_usage'] ?? 0));
+            $friday = max(0.0, (float) ($row['friday_usage'] ?? 0));
+            $rate   = max(0.0, (float) ($row['rate'] ?? 0));
+            $type   = (int) ($row['type'] ?? (Purchase::TYPE_BILATERAL ?? 1));
+
+            $rowSum = $mid + $peak + $low + $friday;
+            if ($rowSum <= 0) {
+                continue;
+            }
+
+            $ratePeak   = (float) ($row['peak_rate'] ?? $rate);
+            $rateMid    = (float) ($row['mid_rate'] ?? $rate);
+            $rateLow    = (float) ($row['low_rate'] ?? $rate);
+            $rateFriday = (float) ($row['friday_rate'] ?? $rate);
+
+            $items[] = new PurchaseData(
+                peak:       $peak,
+                mid:        $mid,
+                low:        $low,
+                friday:     $friday,
+                rate:       $rate,
+                ratePeak:   $ratePeak,
+                rateMid:    $rateMid,
+                rateLow:    $rateLow,
+                rateFriday: $rateFriday,
+                type:       $type
+            );
+
+            $totalCost += ($mid * $rateMid) + ($peak * $ratePeak) + ($low * $rateLow) + ($friday * $rateFriday);
+
+            $slotKwh['mid']    += $mid;
+            $slotKwh['peak']   += $peak;
+            $slotKwh['low']    += $low;
+            $slotKwh['friday'] += $friday;
+
+            if ($type === $greenType) {
+                $renewableKwh += $rowSum;
             }
         }
 
-        return $items;
-    }
-
-    protected function calculatePurchaseItemsCost(array $items): float
-    {
-        $sum = 0.0;
-        foreach ($items as $p) {
-            $sum += ($p->mid * ($p->rateMid ?? $p->rate))
-                + ($p->peak * ($p->ratePeak ?? $p->rate))
-                + ($p->low * ($p->rateLow ?? $p->rate))
-                + ($p->friday * ($p->rateFriday ?? $p->rate));
-        }
-        return round($sum);
+        return [
+            'items'         => $items,
+            'cost'          => round($totalCost),
+            'slot_kwh'      => $slotKwh,
+            'renewable_kwh' => round($renewableKwh, 2),
+        ];
     }
 
     protected function getBillPayableWithTransit(BillResult $bill): float
     {
-        return (float) $bill->currentPeriodTotal();
+        return (float) $bill->currentPeriodTotal() + (float) $bill->transitPriceWithTax();
     }
 
-    /**
-     * اعمال ویرایش‌های کاربر روی آرایه Rate
-     */
+    protected function getVatMultiplier(Rate $rate): float
+    {
+        $taxPercent = method_exists($rate, 'taxPercent')
+            ? (float) $rate->taxPercent()
+            : (float) ($rate->toArray()['tax_percent'] ?? $rate->toArray()['tax'] ?? 10.0);
+
+        return 1 + ($taxPercent / 100);
+    }
+
     protected function buildModifiedRateArray(array $baseRateData, array $input): array
     {
         $customRates = $input['custom_rates'] ?? [];
@@ -538,10 +713,10 @@ class OptimalProcurementService
 
         $merged = array_merge($baseRateData, $customRates);
 
-        if (isset($hours['mid']))    $merged['mid_hour_count']    = (int) $hours['mid'];
-        if (isset($hours['peak']))   $merged['peak_hour_count']   = (int) $hours['peak'];
-        if (isset($hours['low']))    $merged['low_hour_count']    = (int) $hours['low'];
-        if (isset($hours['friday'])) $merged['friday_hour_count'] = (int) $hours['friday'];
+        if (isset($hours['mid']))    $merged['mid_hour_count']    = (int) round($hours['mid']);
+        if (isset($hours['peak']))   $merged['peak_hour_count']   = (int) round($hours['peak']);
+        if (isset($hours['low']))    $merged['low_hour_count']    = (int) round($hours['low']);
+        if (isset($hours['friday'])) $merged['friday_hour_count'] = (int) round($hours['friday']);
 
         return $merged;
     }
@@ -549,7 +724,7 @@ class OptimalProcurementService
     protected function explainRenewableDecision(
         array $chosenRen,
         array $consumption,
-        array $existing,
+        float $existingRenewableKwh,
         Rate $rate,
         float $offerRate,
         bool $isAllowed
@@ -557,23 +732,24 @@ class OptimalProcurementService
         $percent       = $rate->made16Percent();
         $totalCons     = array_sum($consumption);
         $requiredKwh   = round($totalCons * ($percent / 100), 2);
-        $existingKwh   = max(0, (float) ($existing['renewable'] ?? 0));
-        $neededKwh     = max(0, $requiredKwh - $existingKwh);
+        $neededKwh     = max(0.0, round($requiredKwh - $existingRenewableKwh, 2));
         $penaltyRate   = $rate->renewableRate();
         $fuelRelief    = $rate->powerPlantFuel();
-        $approxBenefit = round(($penaltyRate + $fuelRelief) * 1.1); // به همراه اثر مالیات و معافیت‌ها
+        $vatMultiplier = $this->getVatMultiplier($rate);
+        $approxBenefit = round(($penaltyRate + $fuelRelief) * $vatMultiplier);
 
         $reason = match (true) {
             !$isAllowed => 'خرید تجدیدپذیر در تنظیمات سبد غیرفعال شده است.',
+            $offerRate <= 0 => 'نرخ پیشنهادی برای خرید تجدیدپذیر وارد نشده است (۰ ریال).',
             $neededKwh <= 0 => 'تعهد ماده ۱۶ قبلاً از طریق خریدهای اجباری پوشش داده شده است.',
-            $chosenRen['total_kwh'] > 0 => "خرید به صرفه است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال) از مجموع معافیت جریمه ماده ۱۶، معافیت سوخت نیروگاهی و مابه‌التفاوت کمتر است.",
+            $chosenRen['total_kwh'] > 0 => "خرید به صرفه است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال) از مجموع معافیت جریمه ماده ۱۶، سوخت نیروگاهی و مابه‌التفاوت کمتر است.",
             default => "عدم خرید به صرفه‌تر است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال) بالاتر از سقف صرفه‌جویی در صورتحساب (" . number_format($approxBenefit) . " ریال) است."
         };
 
         return array_merge($chosenRen, [
             'obligation_percent' => $percent,
             'required_kwh'       => $requiredKwh,
-            'existing_kwh'       => $existingKwh,
+            'existing_kwh'       => $existingRenewableKwh,
             'needed_kwh'         => $neededKwh,
             'penalty_rate'       => $penaltyRate,
             'fuel_relief_rate'   => round($fuelRelief),
@@ -583,26 +759,32 @@ class OptimalProcurementService
 
     protected function buildSlotBalanceTable(
         array $consumption,
-        array $existing,
+        array $existingSlotTotals,
         array $hours,
         array $bestEvaluation,
         Rate $rate
     ): array {
-        $unUsedRates = $rate->unUsedRate(); // ۷۵٪ نرخ تابلو اول بورس از کلاس Rate
-        $niabatRates = $rate->niabatRate(); // نرخ نیابت انرژی از کلاس Rate
+        $unUsedRates = $rate->unUsedRate();
+        $niabatRates = $rate->niabatRate();
         $rows = [];
 
         foreach (self::SLOTS as $s) {
-            $gross   = $consumption[$s];
-            $exist   = (float) ($existing[$s] ?? 0);
-            $ren     = (float) ($bestEvaluation['renewable']['slots'][$s] ?? 0);
-            $flat    = (float) ($bestEvaluation['flat']['slots'][$s] ?? 0);
-            $slotBuy = (float) ($bestEvaluation['slot']['slots'][$s] ?? 0);
+            $gross   = round($consumption[$s], 2);
+            $exist   = round((float) ($existingSlotTotals[$s] ?? 0), 2);
+            $ren     = round((float) ($bestEvaluation['renewable']['slots'][$s] ?? 0), 2);
+            $flat    = round((float) ($bestEvaluation['flat']['slots'][$s] ?? 0), 2);
+            $slotBuy = round((float) ($bestEvaluation['slot']['slots'][$s] ?? 0), 2);
 
-            $totalBought = $exist + $ren + $flat + $slotBuy;
-            $unmetGrid   = max(0, $gross - $totalBought);
-            $unusedKwh   = max(0, $totalBought - $gross);
-            $refundRate  = (float) ($unUsedRates[$s] ?? 0);
+            $totalBought = round($exist + $ren + $flat + $slotBuy, 2);
+            $diff        = round($totalBought - $gross, 2);
+
+            if (abs($diff) < 0.05) {
+                $diff = 0.0;
+            }
+
+            $unmetGrid  = $diff < 0 ? abs($diff) : 0.0;
+            $unusedKwh  = $diff > 0 ? $diff : 0.0;
+            $refundRate = (float) ($unUsedRates[$s] ?? 0);
 
             $rows[$s] = [
                 'label'             => self::SLOT_LABELS[$s],
@@ -612,10 +794,10 @@ class OptimalProcurementService
                 'renewable_kwh'     => $ren,
                 'flat_kwh'          => $flat,
                 'slot_kwh'          => $slotBuy,
-                'total_purchased'   => round($totalBought, 2),
-                'unmet_grid_kwh'    => round($unmetGrid, 2),
+                'total_purchased'   => $totalBought,
+                'unmet_grid_kwh'    => $unmetGrid,
                 'niabat_rate'       => round($niabatRates[$s] ?? 0),
-                'unused_kwh'        => round($unusedKwh, 2),
+                'unused_kwh'        => $unusedKwh,
                 'refund_rate_75'    => round($refundRate),
                 'refund_credit'     => round($unusedKwh * $refundRate),
             ];

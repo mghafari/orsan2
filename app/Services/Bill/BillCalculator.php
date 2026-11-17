@@ -4,20 +4,12 @@ namespace App\Services\Bill;
 
 use App\Models\Purchase;
 use App\Services\Purchases\Used;
-
-
 use App\ValueObjects\ConsumData;
-
 use App\ValueObjects\PurchaseData;
 use InvalidArgumentException;
 
-use Spatie\Browsershot\Browsershot;
-
 class BillCalculator
 {
-    /**
-     * Create a new class instance.
-     */
     public $rate;
     public $consum;
     public $borsPurchase;
@@ -27,8 +19,15 @@ class BillCalculator
     public $dontCutOffPurchase;
     public $energySavingCertificatePurchase;
 
-    public function __construct($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase, $energySavingCertificatePurchase)
-    {
+    public function __construct(
+        $rate,
+        $consum,
+        $billateralPurchase,
+        $borsPurchase,
+        $renewablePurchase,
+        $dontCutOffPurchase,
+        $energySavingCertificatePurchase
+    ) {
         $this->rate = $rate;
         $this->consum = $consum;
         $this->borsPurchase = $borsPurchase;
@@ -36,7 +35,6 @@ class BillCalculator
         $this->renewablePurchase = $renewablePurchase;
         $this->dontCutOffPurchase = $dontCutOffPurchase;
         $this->energySavingCertificatePurchase = $energySavingCertificatePurchase;
-
     }
 
     public static function fromArray(array $data): self
@@ -46,24 +44,36 @@ class BillCalculator
         $rateData = $data['rate']['rate'];
         $rate = new Rate($rateData);
 
-
         $consum = ConsumData::fromArray($data['consum']);
 
         $borsPurchase = PurchaseData::fromArray($data['borsPurchase'], Purchase::TYPE_BOURSE);
-
         $billateralPurchase = PurchaseData::fromArray($data['billateralPurchase'], Purchase::TYPE_BILATERAL);
-
         $renewablePurchase = PurchaseData::fromArray($data['renewablePurchase'], Purchase::TYPE_GREEN_BOURSE);
-
         $dontCutOffPurchase = PurchaseData::fromArray($data['dontCutOffPurchase'], Purchase::TYPE_DONT_CUTTOFF);
         $energySavingCertificatePurchase = PurchaseData::fromArray($data['energySavingCertificatePurchase'], Purchase::TYPE_ENERGY_SAVING_CERTIFICATE);
 
-        return new self($rate, $consum, $billateralPurchase, $borsPurchase, $renewablePurchase, $dontCutOffPurchase, $energySavingCertificatePurchase);
+        return new self(
+            $rate,
+            $consum,
+            $billateralPurchase,
+            $borsPurchase,
+            $renewablePurchase,
+            $dontCutOffPurchase,
+            $energySavingCertificatePurchase
+        );
     }
 
     private static function validate(array $data): void
     {
-        $requiredKeys = ['rate', 'consum', 'borsPurchase', 'billateralPurchase', 'renewablePurchase', 'dontCutOffPurchase', 'energySavingCertificatePurchase'];
+        $requiredKeys = [
+            'rate',
+            'consum',
+            'borsPurchase',
+            'billateralPurchase',
+            'renewablePurchase',
+            'dontCutOffPurchase',
+            'energySavingCertificatePurchase',
+        ];
 
         foreach ($requiredKeys as $key) {
             if (!array_key_exists($key, $data)) {
@@ -72,99 +82,171 @@ class BillCalculator
         }
     }
 
-    public function totalPrice()
+    /**
+     * بررسی یکجا بودن صورتحساب انرژی و ترانزیت (قبض واحد = ۲)
+     */
+    public function isUnifiedBill(): bool
     {
-
-        return $this->niabat()->totalPrice() + $this->difference()->totalPrice() + $this->renewable()->totalPrice() + $this->powerPlantFuel()->totalPrice() + $this->reactive()->totalPrice() + $this->abuse()->totalPrice() + $this->abonman() + $this->charge()->totalPrice() - $this->purchases()->totalUnUsedPrice() + $this->tax()->totalPrice() + $this->consum->debt + $this->consum->adjustment;
-
-
+        return (int) ($this->consum->billing_structure_type ?? 1) === 2;
     }
 
-    public function niabat()
+    /**
+     * مبلغ صورتحساب دوره جاری بدون بدهی و تعدیلات
+     */
+    public function totalPriceWithoutDebtandAdjustment(): float
     {
+        $total = (float) $this->niabat()->totalPrice()
+            + (float) $this->difference()->totalPrice()
+            + (float) $this->renewable()->totalPrice()
+            + (float) $this->powerPlantFuel()->totalPrice()
+            + (float) $this->reactive()->totalPrice()
+            + (float) $this->abuse()->totalPrice()
+            + (float) $this->abonman()
+            + (float) $this->charge()->totalPrice()
+            - (float) $this->purchases()->totalUnUsedPrice()
+            + (float) $this->tax()->totalPrice();
 
+        // اگر صورتحساب انرژی و ترانزیت یکجا (تجمیعی) است، بهای خالص ترانزیت اضافه می‌شود
+        // (مالیات ترانزیت قبلاً در متد tax() روی پایه مالیاتی کل لحاظ شده است)
+        if ($this->isUnifiedBill()) {
+            $total += (float) $this->transit()->price();
+        }
 
-        $niabat = new Niabat($this->rate, $this->consum, $this->borsPurchase, $this->billateralPurchase, $this->renewablePurchase, $this->dontCutOffPurchase);
-        return $niabat;
+        return $total;
     }
 
-    public function difference()
+    /**
+     * مبلغ نهایی قابل پرداخت (با احتساب بدهی و تعدیلات)
+     */
+    public function totalPrice(): float
     {
-        $difference = new DifferenceCalculator($this->rate, $this->consum, $this->renewablePurchase, $this->dontCutOffPurchase, $this->energySavingCertificatePurchase);
-        return $difference;
+        $total = $this->totalPriceWithoutDebtandAdjustment()
+            + (float) ($this->consum->debt ?? 0)
+            + (float) ($this->consum->adjustment ?? 0);
 
+        // در حالت صورتحساب یکجا، تعدیلات ترانزیت نیز در جمع کل قبض لحاظ می‌گردد
+        if ($this->isUnifiedBill()) {
+            $total += (float) $this->transit()->adjustment();
+        }
+
+        return $total;
     }
 
-    public function renewable()
+    public function niabat(): Niabat
     {
-
-        $renwable = new Made16Calculator($this->rate, $this->consum, $this->renewablePurchase);
-        return $renwable;
+        return new Niabat(
+            $this->rate,
+            $this->consum,
+            $this->borsPurchase,
+            $this->billateralPurchase,
+            $this->renewablePurchase,
+            $this->dontCutOffPurchase
+        );
     }
 
-    public function powerPlantFuel()
+    public function difference(): DifferenceCalculator
     {
-        $price = new PowerPlantFuel($this->rate, $this->consum, $this->renewablePurchase, $this->dontCutOffPurchase);
-        return $price;
+        return new DifferenceCalculator(
+            $this->rate,
+            $this->consum,
+            $this->renewablePurchase,
+            $this->dontCutOffPurchase,
+            $this->energySavingCertificatePurchase
+        );
     }
 
-    public function reactive()
+    public function renewable(): Made16Calculator
     {
-        $reactive = new Reactive($this->rate, $this->consum, $this->niabat(), $this->difference(), $this->renewable(), $this->abuse());
-        return $reactive;
-
+        return new Made16Calculator(
+            $this->rate,
+            $this->consum,
+            $this->renewablePurchase
+        );
     }
 
-    public function abuse()
+    public function powerPlantFuel(): PowerPlantFuel
     {
-        $abuse = new AbuseOfPower($this->rate, $this->consum);
-        return $abuse;
+        return new PowerPlantFuel(
+            $this->rate,
+            $this->consum,
+            $this->renewablePurchase,
+            $this->dontCutOffPurchase
+        );
     }
 
-    public function abonman()
+    public function reactive(): Reactive
     {
-        return $this->rate->abonman();
+        return new Reactive(
+            $this->rate,
+            $this->consum,
+            $this->niabat(),
+            $this->difference(),
+            $this->renewable(),
+            $this->abuse()
+        );
     }
 
-    public function charge()
+    public function abuse(): AbuseOfPower
     {
-        $charge = new Charge($this->consum, $this->rate, $this->niabat(), $this->difference(), $this->renewable(), $this->abuse(), $this->reactive(), $this->transit(), $this->powerPlantFuel());
-        return $charge;
+        return new AbuseOfPower($this->rate, $this->consum);
     }
 
-    public function transit()
+    public function abonman(): float
     {
-        $transit = new TransitCalculator($this->rate, $this->consum);
-        return $transit;
+        return (float) $this->rate->abonman();
     }
 
-    public function purchases()
+    public function charge(): Charge
     {
-        $purchases = new Used($this->rate, $this->consum, $this->borsPurchase, $this->billateralPurchase, $this->renewablePurchase, $this->dontCutOffPurchase, $this->energySavingCertificatePurchase);
-        return $purchases;
-
+        return new Charge(
+            $this->consum,
+            $this->rate,
+            $this->niabat(),
+            $this->difference(),
+            $this->renewable(),
+            $this->abuse(),
+            $this->reactive(),
+            $this->transit(),
+            $this->powerPlantFuel()
+        );
     }
 
-    public function tax()
+    public function transit(): TransitCalculator
     {
-
-
-        $tax = new TaxCalculator($this->niabat(), $this->difference(), $this->renewable(), $this->powerPlantFuel(), $this->reactive(), $this->abuse(), $this->abonman(), $this->purchases(), $this->consum);
-        return $tax;
+        return new TransitCalculator($this->rate, $this->consum);
     }
 
-    public function totalPriceWithoutDebtandAdjustment()
+    public function purchases(): Used
     {
-        return $this->niabat()->totalPrice() + $this->difference()->totalPrice() + $this->renewable()->totalPrice() + $this->powerPlantFuel()->totalPrice() + $this->reactive()->totalPrice() + $this->abuse()->totalPrice() + $this->abonman() + $this->charge()->totalPrice() - $this->purchases()->totalUnUsedPrice() + $this->tax()->totalPrice();
+        return new Used(
+            $this->rate,
+            $this->consum,
+            $this->borsPurchase,
+            $this->billateralPurchase,
+            $this->renewablePurchase,
+            $this->dontCutOffPurchase,
+            $this->energySavingCertificatePurchase
+        );
     }
 
-    public function consum()
+    public function tax(): TaxCalculator
     {
-
-        $consum = new Consum($this->rate, $this->consum);
-        return $consum;
-
+        return new TaxCalculator(
+            $this->niabat(),
+            $this->difference(),
+            $this->renewable(),
+            $this->powerPlantFuel(),
+            $this->reactive(),
+            $this->abuse(),
+            $this->abonman(),
+            $this->purchases(),
+            $this->consum,
+            $this->transit() // تزریق شیء ترانزیت برای محاسبه صحیح مالیات در قبوض یکجا
+        );
     }
 
-
+    public function consum(): Consum
+    {
+        return new Consum($this->rate, $this->consum);
+    }
 }

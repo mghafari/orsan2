@@ -16,6 +16,7 @@ class PowerPlantFuel
     {
         $exemptKWh = $this->purchases->exemptFromFuel();
 
+
         $billableKWh = max(0, $this->consum->total() - $exemptKWh);
 
 

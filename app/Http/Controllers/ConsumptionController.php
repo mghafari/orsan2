@@ -34,8 +34,8 @@ class ConsumptionController extends Controller
         }
 
         $consumptions = $query->latest()->paginate(15);
-        $customers = Customer::select('id', 'name', 'bill_identifier')->orderBy('name')->get();
-        $periods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $customers    = Customer::select('id', 'name', 'bill_identifier')->orderBy('name')->get();
+        $periods      = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
         return view('consumptions.index', compact('consumptions', 'customers', 'periods'));
     }
@@ -46,16 +46,20 @@ class ConsumptionController extends Controller
     public function create()
     {
         $consumption = new Consumption([
-            'adjustment_type'     => 1,
-            'apply_abuse_penalty' => 1, // <-- فعال بودن پیش‌فرض جریمه تجاوز قدرت
-            'debt'                => 0,
-            'adjustment'          => 0,
-            'transit_adjustment'  => 0,
+            'billing_structure_type' => Consumption::STRUCTURE_SEPARATE ?? 1, // 1: دو قبض مجزا, 2: قبض واحد
+            'adjustment_type'        => 1,
+            'apply_abuse_penalty'    => 1,
+            'debt'                   => 0,
+            'adjustment'             => 0,
+            'transit_adjustment'     => 0,
         ]);
 
         return $this->renderFormView($consumption);
     }
 
+    /**
+     * نمایش فرم ویرایش
+     */
     public function edit(Consumption $consumption)
     {
         if ($consumption->is_locked) {
@@ -68,34 +72,58 @@ class ConsumptionController extends Controller
         return $this->renderFormView($consumption);
     }
 
+    /**
+     * آماده‌سازی متغیرها برای Blade
+     */
     protected function renderFormView(Consumption $consumption)
     {
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();$activePeriods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand', 'billing_structure_type')
+            ->orderBy('name')
+            ->get();        $activePeriods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
-        $energyBill = null;
+        $energyBill  = null;
         $transitBill = null;
-        $existingEnergyFinancials = [];$existingTransitFinancials = [];
+        $existingEnergyFinancials  = [];
+        $existingTransitFinancials = [];
 
         if ($consumption->exists) {
-            $energyBill = OfficialBill::where('consumption_id',$consumption->id)
-                ->where('bill_type', 'energy')
-                ->with('items')
-                ->latest('id')
-                ->first();
+            $structureType = (int) ($consumption->billing_structure_type ?? 1);
 
-            $transitBill = OfficialBill::where('consumption_id',$consumption->id)
-                ->where('bill_type', 'transit')
-                ->with('items')
-                ->latest('id')
-                ->first();
+            if ($structureType === 2) {
+                // در حالت قبض واحد، نوع قبض ذخیره‌شده unified یا energy است
+                $energyBill = OfficialBill::where('consumption_id', $consumption->id)
+                    ->whereIn('bill_type', ['unified', 'energy'])
+                    ->with('items')
+                    ->latest('id')
+                    ->first();
 
-            $existingEnergyFinancials =$energyBill ? $energyBill->items->pluck('amount', 'key_name')->toArray() : [];$existingTransitFinancials = $transitBill ? $transitBill->items->pluck('amount', 'key_name')->toArray() : [];
+                $existingEnergyFinancials = $energyBill ? $energyBill->items->pluck('amount', 'key_name')->toArray() : [];
+                if ($energyBill && !isset($existingEnergyFinancials['total_payable'])) {
+                    $existingEnergyFinancials['total_payable'] = $energyBill->total_amount;
+                }
+            } else {
+                // در حالت دو قبض مجزا
+                $energyBill = OfficialBill::where('consumption_id', $consumption->id)
+                    ->where('bill_type', 'energy')
+                    ->with('items')
+                    ->latest('id')
+                    ->first();
 
-            if ($energyBill && !isset($existingEnergyFinancials['total_payable'])) {
-                $existingEnergyFinancials['total_payable'] =$energyBill->total_amount;
-            }
-            if ($transitBill && !isset($existingTransitFinancials['transit_total_payable'])) {
-                $existingTransitFinancials['transit_total_payable'] =$transitBill->total_amount;
+                $transitBill = OfficialBill::where('consumption_id', $consumption->id)
+                    ->where('bill_type', 'transit')
+                    ->with('items')
+                    ->latest('id')
+                    ->first();
+
+                $existingEnergyFinancials  = $energyBill ? $energyBill->items->pluck('amount', 'key_name')->toArray() : [];
+                $existingTransitFinancials = $transitBill ? $transitBill->items->pluck('amount', 'key_name')->toArray() : [];
+
+                if ($energyBill && !isset($existingEnergyFinancials['total_payable'])) {
+                    $existingEnergyFinancials['total_payable'] = $energyBill->total_amount;
+                }
+                if ($transitBill && !isset($existingTransitFinancials['transit_total_payable'])) {
+                    $existingTransitFinancials['transit_total_payable'] = $transitBill->total_amount;
+                }
             }
         }
 
@@ -116,48 +144,51 @@ class ConsumptionController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'customer_id' => 'required|exists:customers,id',
-            'period_id'   => 'required|exists:periods,id',
-            'all_mid_use' => 'required',
-            'all_pik_use' => 'required',
-            'all_low_use' => 'required',
+            'customer_id'            => 'required|exists:customers,id',
+            'period_id'              => 'required|exists:periods,id',
+            'billing_structure_type' => 'required|in:1,2',
+            'all_mid_use'            => 'required',
+            'all_pik_use'            => 'required',
+            'all_low_use'            => 'required',
         ], [
-            'customer_id.required' => 'انتخاب مشترک الزامی است.',
-            'period_id.required'   => 'انتخاب دوره مصرف الزامی است.',
-            'all_mid_use.required' => 'درج مصرف میان‌بار الزامی است.',
-            'all_pik_use.required' => 'درج مصرف اوج‌بار الزامی است.',
-            'all_low_use.required' => 'درج مصرف کم‌بار الزامی است.',
+            'customer_id.required'            => 'انتخاب مشترک الزامی است.',
+            'period_id.required'              => 'انتخاب دوره مصرف الزامی است.',
+            'billing_structure_type.required' => 'تعیین ساختار صدور صورتحساب الزامی است.',
+            'all_mid_use.required'            => 'درج مصرف میان‌بار الزامی است.',
+            'all_pik_use.required'            => 'درج مصرف اوج‌بار الزامی است.',
+            'all_low_use.required'            => 'درج مصرف کم‌بار الزامی است.',
         ]);
 
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
         try {
-            $customerId = (int) $request->customer_id;
-            $periodId   = (int) $request->period_id;
+            $customerId    = (int) $request->customer_id;
+            $periodId      = (int) $request->period_id;
+            $structureType = (int) $request->billing_structure_type;
 
-            // جستجو حتی میان رکوردهای Soft Delete شده
             $consumption = Consumption::withTrashed()
                 ->where('customer_id', $customerId)
                 ->where('period_id', $periodId)
                 ->first();
 
             $consumptionData = [
-                'customer_id'     => $customerId,
-                'period_id'       => $periodId,
-                'user_id'         => auth()->id(),
-                'all_mid_use'     => $clean($request->all_mid_use),
-                'all_pik_use'     => $clean($request->all_pik_use),
-                'all_low_use'     => $clean($request->all_low_use),
-                'all_friday_use'  => $clean($request->all_friday_use),
-                'reactive_use'    => $clean($request->reactive_use),
-                'contract_power'  => $clean($request->contract_power),
-                'use_power'       => $clean($request->use_power),
-                'debt'            => $clean($request->debt),
-                'adjustment'      => $clean($request->adjustment),
-                'adjustment_type' => $request->adjustment_type ?? 1,
-                'transit_adjustment' => $clean($request->transit_adjustment ?? 0),
-                'apply_abuse_penalty' => $request->boolean('apply_abuse_penalty', true), // <-- ذخیره وضعیت معافیت/جریمه
+                'customer_id'            => $customerId,
+                'period_id'              => $periodId,
+                'user_id'                => auth()->id(),
+                'billing_structure_type' => $structureType,
+                'all_mid_use'            => $clean($request->all_mid_use),
+                'all_pik_use'            => $clean($request->all_pik_use),
+                'all_low_use'            => $clean($request->all_low_use),
+                'all_friday_use'         => $clean($request->all_friday_use),
+                'reactive_use'           => $clean($request->reactive_use),
+                'contract_power'         => $clean($request->contract_power),
+                'use_power'              => $clean($request->use_power),
+                'debt'                   => $clean($request->debt),
+                'adjustment'             => $clean($request->adjustment),
+                'adjustment_type'        => $request->adjustment_type ?? 1,
+                'transit_adjustment'     => $clean($request->transit_adjustment ?? 0),
+                'apply_abuse_penalty'    => $request->boolean('apply_abuse_penalty', true),
             ];
 
             if ($consumption) {
@@ -171,50 +202,35 @@ class ConsumptionController extends Controller
                 $actionMsg = 'اطلاعات کارکرد مصرف دوره با موفقیت ثبت شد.';
             }
 
-            // ۱. جابجایی و مدیریت فایل‌های پیوست صورتحساب‌ها
+            // ۱. جابجایی فایل‌های پیوست صورتحساب‌ها
             $energyFilePath = $this->resolveAndStoreBillFile(
                 $request->file('manual_energy_file'),
                 $request->input('temp_energy_bill_file'),
                 $customerId,
                 $periodId,
-                'energy'
+                $structureType === 2 ? 'unified' : 'energy'
             );
 
-            $transitFilePath = $this->resolveAndStoreBillFile(
-                $request->file('manual_transit_file'),
-                $request->input('temp_transit_bill_file'),
-                $customerId,
-                $periodId,
-                'transit'
-            );
+            $transitFilePath = null;
+            if ($structureType === 1) {
+                $transitFilePath = $this->resolveAndStoreBillFile(
+                    $request->file('manual_transit_file'),
+                    $request->input('temp_transit_bill_file'),
+                    $customerId,
+                    $periodId,
+                    'transit'
+                );
+            }
 
             $consumption->update([
                 'energy_bill_file'  => $energyFilePath ?? $consumption->energy_bill_file,
-                'transit_bill_file' => $transitFilePath ?? $consumption->transit_bill_file,
+                'transit_bill_file' => $transitFilePath ?? ($structureType === 2 ? null : $consumption->transit_bill_file),
             ]);
 
-            // ۲. ثبت / به‌روزرسانی رکوردهای رابطه‌ای رسمی در official_bills و official_bill_items
-            if ($request->filled('official_energy_data')) {
-                $energyData = is_array($request->official_energy_data)
-                    ? $request->official_energy_data
-                    : json_decode($request->official_energy_data, true);
+            // ۲. ثبت یا به‌روزرسانی داده‌های مالی
+            $this->syncOfficialBillsData($request, $consumption, $structureType);
 
-                if (is_array($energyData)) {
-                    $this->saveOfficialBill($consumption, 'energy', $energyData, $consumption->energy_bill_file);
-                }
-            }
-
-            if ($request->filled('official_transit_data')) {
-                $transitData = is_array($request->official_transit_data)
-                    ? $request->official_transit_data
-                    : json_decode($request->official_transit_data, true);
-
-                if (is_array($transitData)) {
-                    $this->saveOfficialBill($consumption, 'transit', $transitData, $consumption->transit_bill_file);
-                }
-            }
-
-            // ۳. همگام‌سازی ردیف‌های قراردادهای خرید (Purchases)
+            // ۳. همگام‌سازی ردیف‌های قراردادهای خرید
             $this->syncPurchases($request, $consumption, $customerId, $periodId, $clean);
 
             DB::commit();
@@ -234,97 +250,88 @@ class ConsumptionController extends Controller
         }
     }
 
-
-
     /**
      * بروزرسانی اطلاعات در دیتابیس
      */
     public function update(Request $request, Consumption $consumption)
     {
+
         if ($consumption->is_locked) {
             return back()->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و امکان ویرایش ندارد.');
         }
 
         $request->validate([
-            'customer_id'  => 'required|exists:customers,id',
-            'period_id'    => 'required|exists:periods,id',
-            'all_mid_use'  => 'required',
-            'all_pik_use'  => 'nullable',
-            'all_low_use'  => 'required',
+            'customer_id'            => 'required|exists:customers,id',
+            'period_id'              => 'required|exists:periods,id',
+            'billing_structure_type' => 'required|in:1,2',
+            'all_mid_use'            => 'required',
+            'all_pik_use'            => 'nullable',
+            'all_low_use'            => 'required',
         ]);
 
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
         try {
-            $customerId = (int) $request->customer_id;
-            $periodId   = (int) $request->period_id;
+            $customerId    = (int) $request->customer_id;
+            $periodId      = (int) $request->period_id;
+            $structureType = (int) $request->billing_structure_type;
 
-            // ۱. به‌روزرسانی مقادیر مصرف فیزیکی و تعدیلات
+            // ۱. به‌روزرسانی مقادیر مصرف فیزیکی
             $consumption->update([
-                'customer_id'        => $customerId,
-                'period_id'          => $periodId,
-                'all_mid_use'        => $clean($request->all_mid_use),
-                'all_pik_use'        => $clean($request->all_pik_use),
-                'all_low_use'        => $clean($request->all_low_use),
-                'all_friday_use'     => $clean($request->all_friday_use),
-                'reactive_use'       => $clean($request->reactive_use),
-                'contract_power'     => $clean($request->contract_power),
-                'use_power'          => $clean($request->use_power),
-                'debt'               => $clean($request->debt),
-                'adjustment'         => $clean($request->adjustment),
-                'adjustment_type'    => $request->has('adjustment_type') ? 1 : 0,
-                'transit_adjustment' => $clean($request->transit_adjustment ?? 0),
-                'apply_abuse_penalty' => $request->boolean('apply_abuse_penalty', true), // <-- به‌روزرسانی وضعیت در ویرایش
+                'customer_id'            => $customerId,
+                'period_id'              => $periodId,
+                'billing_structure_type' => $structureType,
+                'all_mid_use'            => $clean($request->all_mid_use),
+                'all_pik_use'            => $clean($request->all_pik_use),
+                'all_low_use'            => $clean($request->all_low_use),
+                'all_friday_use'         => $clean($request->all_friday_use),
+                'reactive_use'           => $clean($request->reactive_use),
+                'contract_power'         => $clean($request->contract_power),
+                'use_power'              => $clean($request->use_power),
+                'debt'                   => $clean($request->debt),
+                'adjustment'             => $clean($request->adjustment),
+                'adjustment_type'        => $request->has('adjustment_type') ? 1 : 0,
+                'transit_adjustment'     => $clean($request->transit_adjustment ?? 0),
+                'apply_abuse_penalty'    => $request->boolean('apply_abuse_penalty'),
             ]);
 
-            // ۲. جابجایی فایل‌های جدید (در صورت بارگذاری سند جدید)
+            // ۲. جابجایی فایل‌های بارگذاری شده
             $energyFilePath = $this->resolveAndStoreBillFile(
                 $request->file('manual_energy_file'),
                 $request->input('temp_energy_bill_file'),
                 $customerId,
                 $periodId,
-                'energy'
+                $structureType === 2 ? 'unified' : 'energy'
             );
 
-            $transitFilePath = $this->resolveAndStoreBillFile(
-                $request->file('manual_transit_file'),
-                $request->input('temp_transit_bill_file'),
-                $customerId,
-                $periodId,
-                'transit'
-            );
+            $transitFilePath = null;
+            if ($structureType === 1) {
+                $transitFilePath = $this->resolveAndStoreBillFile(
+                    $request->file('manual_transit_file'),
+                    $request->input('temp_transit_bill_file'),
+                    $customerId,
+                    $periodId,
+                    'transit'
+                );
+            }
 
             if ($energyFilePath) {
                 $consumption->update(['energy_bill_file' => $energyFilePath]);
             }
-            if ($transitFilePath) {
+
+            if ($structureType === 1 && $transitFilePath) {
                 $consumption->update(['transit_bill_file' => $transitFilePath]);
+            } elseif ($structureType === 2) {
+                // اگر از دو قبضه به تک قبضه تغییر یافت، فایل ترانزیت قبلی نال می‌شود
+                $consumption->update(['transit_bill_file' => null]);
             }
 
-            // ۳. همگام‌سازی خریدها (با حفظ فایل‌های قبلی قراردادها)
+            // ۳. همگام‌سازی خریدها
             $this->syncPurchases($request, $consumption, $customerId, $periodId, $clean);
 
-            // ۴. به‌روزرسانی یا درج اقلام رسمی
-            if ($request->filled('official_energy_data')) {
-                $energyData = is_array($request->official_energy_data)
-                    ? $request->official_energy_data
-                    : json_decode($request->official_energy_data, true);
-
-                if (is_array($energyData)) {
-                    $this->saveOfficialBill($consumption, 'energy', $energyData, $consumption->energy_bill_file);
-                }
-            }
-
-            if ($request->filled('official_transit_data')) {
-                $transitData = is_array($request->official_transit_data)
-                    ? $request->official_transit_data
-                    : json_decode($request->official_transit_data, true);
-
-                if (is_array($transitData)) {
-                    $this->saveOfficialBill($consumption, 'transit', $transitData, $consumption->transit_bill_file);
-                }
-            }
+            // ۴. به‌روزرسانی داده‌های مالی
+            $this->syncOfficialBillsData($request, $consumption, $structureType);
 
             DB::commit();
 
@@ -341,6 +348,67 @@ class ConsumptionController extends Controller
         }
     }
 
+    /**
+     * همگام‌سازی اسناد رسمی بر مبنای ساختار قبض (مجزا یا واحد)
+     */
+    protected function syncOfficialBillsData(Request $request, Consumption $consumption, int $structureType): void
+    {
+        if ($structureType === 2) {
+            // حالت قبض واحد تجمیعی: حذف کامل هر دو نوع قدیمی (energy و transit) به همراه آیتم‌هایشان
+            $obsoleteBills = OfficialBill::where('consumption_id', $consumption->id)
+                ->whereIn('bill_type', ['energy', 'transit'])
+                ->get();
+
+            foreach ($obsoleteBills as $oldBill) {
+                $oldBill->items()->delete();
+                $oldBill->delete();
+            }
+
+            // ثبت یا به‌روزرسانی قبض واحد تجمیعی
+            if ($request->filled('official_energy_data')) {
+                $unifiedData = is_array($request->official_energy_data)
+                    ? $request->official_energy_data
+                    : json_decode($request->official_energy_data, true);
+
+                if (is_array($unifiedData)) {
+                    $this->saveOfficialBill($consumption, 'unified', $unifiedData, $consumption->energy_bill_file);
+                }
+            }
+
+        } else {
+            // حالت اول (دو قبض مجزا): حذف کامل قبض واحد قدیمی (unified) به همراه آیتم‌هایش
+            $obsoleteUnified = OfficialBill::where('consumption_id', $consumption->id)
+                ->where('bill_type', 'unified')
+                ->get();
+
+            foreach ($obsoleteUnified as $oldBill) {
+                $oldBill->items()->delete();
+                $oldBill->delete();
+            }
+
+            // ثبت یا به‌روزرسانی قبض انرژی
+            if ($request->filled('official_energy_data')) {
+                $energyData = is_array($request->official_energy_data)
+                    ? $request->official_energy_data
+                    : json_decode($request->official_energy_data, true);
+
+                if (is_array($energyData)) {
+                    $this->saveOfficialBill($consumption, 'energy', $energyData, $consumption->energy_bill_file);
+                }
+            }
+
+            // ثبت یا به‌روزرسانی قبض ترانزیت
+            if ($request->filled('official_transit_data')) {
+                $transitData = is_array($request->official_transit_data)
+                    ? $request->official_transit_data
+                    : json_decode($request->official_transit_data, true);
+
+                if (is_array($transitData)) {
+                    $this->saveOfficialBill($consumption, 'transit', $transitData, $consumption->transit_bill_file);
+                }
+            }
+        }
+    }
     /**
      * حذف فاکتور مصرفی (حذف نرم)
      */
@@ -360,15 +428,29 @@ class ConsumptionController extends Controller
     protected function saveOfficialBill(Consumption $consumption, string $type, array $data, ?string $filePath): ?OfficialBill
     {
         try {
+            // ادغام داده‌های تودرتو (در صورتی که خروجی خام AI مستقیماً پاس داده شده باشد)
+            if (isset($data['official_financials']) && is_array($data['official_financials'])) {
+                $data = array_merge($data, $data['official_financials']);
+            }
+            if (isset($data['transit_data']) && is_array($data['transit_data'])) {
+                $data = array_merge($data, $data['transit_data']);
+            }
+
+            // نرمال‌سازی کلید هزینه ترانزیت در قبض واحد برای جلوگیری از هرگونه اختلاف نام‌گذاری
+            if ($type === 'unified' && !isset($data['transit_cost'])) {
+                $data['transit_cost'] = $data['transit_base_price'] ?? $data['transit_price'] ?? null;
+            }
+
             $serial = !empty($data['bill_number'])
                 ? (string) $data['bill_number']
                 : strtoupper($type) . '-' . $consumption->id . '-' . time();
 
-            $totalAmount = (float) ($type === 'energy'
-                ? ($data['total_payable'] ?? $data['current_total'] ?? 0)
-                : ($data['transit_total_payable'] ?? $data['transit_base_price'] ?? 0));
+            $totalAmount = (float) match ($type) {
+                'energy', 'unified' => $this->cleanNumber($data['total_payable'] ?? $data['current_total'] ?? 0),
+                'transit'           => $this->cleanNumber($data['transit_total_payable'] ?? $data['transit_base_price'] ?? 0),
+                default             => 0,
+            };
 
-            // ذخیره یا ویرایش با شرط دقیق bill_type
             $officialBill = OfficialBill::updateOrCreate(
                 [
                     'consumption_id' => $consumption->id,
@@ -380,45 +462,72 @@ class ConsumptionController extends Controller
                     'bill_serial'    => $serial,
                     'file_path'      => $filePath,
                     'total_amount'   => $totalAmount,
-                    'raw_ai_payload' => $data, // با کستینگ اتوماتیک لاراول
+                    'raw_ai_payload' => $data,
                 ]
             );
 
-            // پاکسازی آیتم‌های قبلی و ساخت دوباره
             $officialBill->items()->delete();
 
-            $itemsMap = ($type === 'energy') ? [
-                'energy_price'       => 'بهای انرژی تامین شده شبکه (نیابت)',
-                'difference_price'   => 'مابه‌التفاوت اجرای مقررات',
-                'renewable_price'    => 'ماده ۱۶ جهش تولید (تجدیدپذیر)',
-                'fuel_price'         => 'سوخت نیروگاهی (تبصره ۱۴)',
-                'abonman'            => 'آبونمان',
-                'abuse_power_price'  => 'تجاوز از قدرت (دیماند)',
-                'reactive_price'     => 'بهای توان راکتیو',
-                'unused_deduction'   => 'بستانکاری بازخرید عدم مصرف',
-                'tax'                => 'مالیات بر ارزش افزوده (۱۰٪)',
-                'charge'             => 'عوارض برق (۱۰٪)',
-                'debt'               => 'بدهی / بستانکاری قبلی انرژی',
-                'adjustment'         => 'تعدیلات صورتحساب انرژی',
-                'current_total'      => 'صورتحساب دوره جاری',
-                'total_payable'      => 'مبلغ نهایی قابل پرداخت',
-            ] : [
-                'transit_kwh'           => 'انرژی مشمول ترانزیت (kWh)',
-                'transit_rate'          => 'نرخ مصوب ترانزیت',
-                'transit_base_price'    => 'هزینه ترانزیت خالص',
-                'transit_tax'           => 'مالیات و عوارض ترانزیت (۱۰٪)',
-                'transit_debt'          => 'بدهی / بستانکاری قبلی ترانزیت',
-                'transit_adjustment'    => 'تعدیلات فاکتور ترانزیت',
-                'transit_total_payable' => 'مبلغ کل قابل پرداخت ترانزیت',
-            ];
+            $itemsMap = match ($type) {
+                'energy' => [
+                    'energy_price'       => 'بهای انرژی تامین شده شبکه (نیابت)',
+                    'difference_price'   => 'مابه‌التفاوت اجرای مقررات',
+                    'renewable_price'    => 'ماده ۱۶ جهش تولید (تجدیدپذیر)',
+                    'fuel_price'         => 'سوخت نیروگاهی (تبصره ۱۴)',
+                    'abonman'            => 'آبونمان',
+                    'abuse_power_price'  => 'تجاوز از قدرت (دیماند)',
+                    'reactive_price'     => 'بهای توان راکتیو',
+                    'unused_deduction'   => 'بستانکاری بازخرید عدم مصرف',
+                    'tax'                => 'مالیات بر ارزش افزوده (۱۰٪)',
+                    'charge'             => 'عوارض برق (۱۰٪)',
+                    'debt'               => 'بدهی / بستانکاری قبلی انرژی',
+                    'adjustment'         => 'تعدیلات صورتحساب انرژی',
+                    'current_total'      => 'صورتحساب دوره جاری',
+                    'total_payable'      => 'مبلغ نهایی قابل پرداخت',
+                ],
+                'transit' => [
+                    'transit_kwh'           => 'انرژی مشمول ترانزیت (kWh)',
+                    'transit_rate'          => 'نرخ مصوب ترانزیت',
+                    'transit_base_price'    => 'هزینه ترانزیت خالص',
+                    'transit_tax'           => 'مالیات و عوارض ترانزیت (۱۰٪)',
+                    'transit_debt'          => 'بدهی / بستانکاری قبلی ترانزیت',
+                    'transit_adjustment'    => 'تعدیلات فاکتور ترانزیت',
+                    'transit_total_payable' => 'مبلغ کل قابل پرداخت ترانزیت',
+                ],
+                'unified' => [
+                    'energy_price'          => 'بهای انرژی تامین شده شبکه (نیابت)',
+                    'difference_price'      => 'مابه‌التفاوت اجرای مقررات',
+                    'renewable_price'       => 'ماده ۱۶ جهش تولید (تجدیدپذیر)',
+                    'fuel_price'            => 'سوخت نیروگاهی (تبصره ۱۴)',
+                    'transit_cost'          => 'هزینه ترانزیت درج‌شده در قبض',
+                    'transit_rate'          => 'نرخ ترانزیت',
+                    'abonman'               => 'آبونمان',
+                    'abuse_power_price'     => 'تجاوز از قدرت (دیماند)',
+                    'reactive_price'        => 'بهای توان راکتیو',
+                    'unused_deduction'      => 'بستانکاری بازخرید عدم مصرف',
+                    'tax'                   => 'مالیات بر ارزش افزوده تجمیعی (۱۰٪)',
+                    'charge'                => 'عوارض برق تجمیعی (۱۰٪)',
+                    'debt'                  => 'بدهی قبلی کل',
+                    'adjustment'            => 'تعدیلات صورتحساب انرژی',
+                    'transit_adjustment'    => 'تعدیلات ترانزیت در قبض واحد',
+                    'current_total'         => 'صورتحساب دوره جاری',
+                    'total_payable'         => 'مبلغ نهایی قابل پرداخت قبض واحد',
+                ],
+            };
+
+            $description = match ($type) {
+                'energy'  => 'اقلام صورتحساب رسمی انرژی',
+                'transit' => 'اقلام فاکتور رسمی ترانزیت',
+                'unified' => 'اقلام صورتحساب واحد تجمیعی',
+            };
 
             foreach ($itemsMap as $key => $title) {
-                if (isset($data[$key]) && $data[$key] !== '' && $data[$key] !== null) {
+                if (array_key_exists($key, $data) && $data[$key] !== '' && $data[$key] !== null) {
                     $officialBill->items()->create([
                         'key_name'    => $key,
                         'title'       => $title,
                         'amount'      => $this->cleanNumber($data[$key]),
-                        'description' => $type === 'energy' ? 'اقلام صورتحساب رسمی انرژی' : 'اقلام فاکتور رسمی ترانزیت',
+                        'description' => $description,
                     ]);
                 }
             }
@@ -433,7 +542,6 @@ class ConsumptionController extends Controller
             throw $e;
         }
     }
-
     /**
      * همگام‌سازی و ذخیره ردیف‌های خرید انرژی
      */
@@ -457,7 +565,7 @@ class ConsumptionController extends Controller
 
                 $documentPath = $p['existing_document_path'] ?? null;
                 if ($request->hasFile("purchases.{$idx}.document")) {
-                    $docDir = "purchases_docs/{$customerId}/period_{$periodId}";
+                    $docDir       = "purchases_docs/{$customerId}/period_{$periodId}";
                     $documentPath = $request->file("purchases.{$idx}.document")->store($docDir, 'public');
                 }
 
@@ -495,7 +603,7 @@ class ConsumptionController extends Controller
         }
 
         if (!empty($tempPath) && Storage::disk('public')->exists($tempPath)) {
-            $ext = pathinfo($tempPath, PATHINFO_EXTENSION) ?: 'png';
+            $ext       = pathinfo($tempPath, PATHINFO_EXTENSION) ?: 'png';
             $finalPath = "{$storageDir}/{$type}_bill_" . time() . ".{$ext}";
             Storage::disk('public')->move($tempPath, $finalPath);
             return $finalPath;
@@ -511,21 +619,21 @@ class ConsumptionController extends Controller
     {
         if ($val === null || $val === '') return 0.0;
         $val = str_replace([',', ' '], '', (string) $val);
-        $fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹', '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-        $en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        $fa  = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹', '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $en  = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
         $val = str_replace($fa, $en, $val);
         return is_numeric($val) ? (float) $val : 0.0;
     }
 
     /**
-     * استخراج هوشمند اطلاعات صورتحساب انرژی یا ترانزیت
+     * استخراج هوشمند اطلاعات صورتحساب
      */
     public function extractBill(Request $request, BillExtractorManager $manager)
     {
         $request->validate([
             'bill_file'      => 'required|file|mimes:pdf,jpg,jpeg,png|max:15360',
             'rendered_image' => 'nullable|file|mimes:png,jpg,jpeg|max:15360',
-            'bill_type'      => 'nullable|in:energy,transit',
+            'bill_type'      => 'nullable|in:energy,transit,unified',
             'provider'       => 'nullable|in:gemini,openai,openrouter',
         ]);
 
@@ -536,10 +644,10 @@ class ConsumptionController extends Controller
         $fileHash  = hash_file('sha256', $request->file('bill_file')->getRealPath());
 
         Log::info('Bill extraction started', [
-            'trace_id' => $traceId,
+            'trace_id'    => $traceId,
             'file_sha256' => $fileHash,
-            'bill_type' => $billType,
-            'provider' => $driver ?: 'default',
+            'bill_type'   => $billType,
+            'provider'    => $driver ?: 'default',
         ]);
 
         $fileForAi = $request->hasFile('rendered_image')
@@ -550,23 +658,23 @@ class ConsumptionController extends Controller
 
         if (!$result['success']) {
             Log::warning('Bill extraction failed', [
-                'trace_id' => $traceId,
+                'trace_id'    => $traceId,
                 'file_sha256' => $fileHash,
-                'bill_type' => $billType,
-                'message' => $result['message'] ?? 'Extraction failed',
+                'bill_type'   => $billType,
+                'message'     => $result['message'] ?? 'Extraction failed',
             ]);
             return response()->json([
-                'success' => false,
-                'message' => $result['message'] ?? 'خطا در پردازش صورتحساب',
+                'success'  => false,
+                'message'  => $result['message'] ?? 'خطا در پردازش صورتحساب',
                 'trace_id' => $traceId,
             ], 422);
         }
 
         Log::info('Bill extraction completed', [
-            'trace_id' => $traceId,
-            'file_sha256' => $fileHash,
-            'bill_type' => $billType,
-            'model' => $result['model_used'] ?? 'configured-default',
+            'trace_id'      => $traceId,
+            'file_sha256'   => $fileHash,
+            'bill_type'     => $billType,
+            'model'         => $result['model_used'] ?? 'configured-default',
             'warning_count' => count($result['quality_warnings'] ?? []),
         ]);
 
@@ -608,7 +716,7 @@ class ConsumptionController extends Controller
     {
         $customerId = $request->customer_id;
         $periodId   = $request->period_id;
-        $currentId  = $request->current_id; // شناسه رکورد در صورت ویرایش
+        $currentId  = $request->current_id;
 
         if (!$customerId || !$periodId) {
             return response()->json(['exists' => false]);

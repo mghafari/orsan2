@@ -41,7 +41,6 @@
 
         /* اعداد و سلول‌های عددی */
         .num-cell {
-            font-family: 'Vazirmatn', Tahoma, sans-serif !important;
             direction: ltr;
             unicode-bidi: embed;
         }
@@ -171,7 +170,15 @@
             </button>
         @endif
     </div>
-
+    @if ($errors->any())
+        <div class="alert alert-danger py-2 fs-12">
+            <ul class="mb-0 ps-3">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
     {{-- ======================================================================= --}}
     {{-- فرم ورودی اطلاعات (در صورت وجود نتیجه، به صورت خودکار جمع می‌شود تا صفحه خلوت بماند) --}}
     {{-- ======================================================================= --}}
@@ -479,23 +486,26 @@
             $simBill  = $result['simulated_bill'];
             $baseBill = $result['baseline_bill'];
 
-            // محاسبه مجموع کیلووات‌ساعت مصرف کل جهت استخراج بهای تمام‌شده هر کیلووات‌ساعت
             $totalGrossKwh = collect($result['slot_balance'])->sum('gross_consumption');
 
             // ۱. نرخ تمام‌شده هر کیلووات‌ساعت (فقط صورتحساب برق)
             $baseBillPerKwh = $totalGrossKwh > 0 ? round($baseBill->currentPeriodTotal() / $totalGrossKwh) : 0;
             $simBillPerKwh  = $totalGrossKwh > 0 ? round($simBill->currentPeriodTotal() / $totalGrossKwh) : 0;
 
-            // ۲. نرخ تمام‌شده نهایی هر کیلووات‌ساعت (مجموع صورتحساب + هزینه خرید برق)
+            // ۲. نرخ تمام‌شده نهایی هر کیلووات‌ساعت (مجموع صورتحساب + کل خرید برق)
             $baseTotalPerKwh = $totalGrossKwh > 0 ? round($fin['baseline_total_outflow'] / $totalGrossKwh) : 0;
             $optTotalPerKwh  = $totalGrossKwh > 0 ? round($fin['optimal_total_outflow'] / $totalGrossKwh) : 0;
-            $savedPerKwh     = max(0, $baseTotalPerKwh - $optTotalPerKwh);
+            $savedPerKwh     = $baseTotalPerKwh - $optTotalPerKwh;
 
-            // درصدهای نمودار مقایسه‌ای
-            $maxOutflow = max(1, $fin['baseline_total_outflow'], $fin['optimal_total_outflow']);
-            $baseBillPct = round(($fin['baseline_total_outflow'] / $maxOutflow) * 100, 1);
-            $optBillPct  = round(($fin['simulated_bill_payable'] / $maxOutflow) * 100, 1);
-            $optPurchPct = round(($fin['total_new_purchase_cost'] / $maxOutflow) * 100, 1);
+            // ۳. درصدهای دقیق میله‌های نمودار (شامل قبض، خرید جدید و خریدهای اجباری قبلی)
+            $maxOutflow     = max(1, $fin['baseline_total_outflow'], $fin['optimal_total_outflow']);
+            $mandatoryCost  = (float) ($fin['mandatory_purchase_cost'] ?? 0);
+            $baseOnlyBill   = max(0, $fin['baseline_total_outflow'] - $mandatoryCost);
+
+            $mandatoryPct   = round(($mandatoryCost / $maxOutflow) * 100, 1);
+            $baseBillPct    = round(($baseOnlyBill / $maxOutflow) * 100, 1);
+            $optBillPct     = round(($fin['simulated_bill_payable'] / $maxOutflow) * 100, 1);
+            $optPurchPct    = round(($fin['total_new_purchase_cost'] / $maxOutflow) * 100, 1);
         @endphp
 
         {{-- نوار خلاصه وضعیت مشترک --}}
@@ -574,13 +584,24 @@
                     <div class="col-xl-3 col-md-6">
                         <div class="kpi-metric brown">
                             <span class="text-muted fs-11 d-block mb-1">تفکیک پرداخت در سبد بهینه</span>
-                            <div class="d-flex justify-content-between fs-12 mb-1">
-                                <span class="text-muted">هزینه خرید برق:</span>
-                                <strong class="num-cell">{{ number_format($fin['total_new_purchase_cost']) }}</strong>
+                            @php
+                                $mandatoryWithVat = ($fin['mandatory_purchase_cost'] ?? 0) + ($fin['mandatory_purchase_vat'] ?? 0);
+                                $newPurchWithVat  = ($fin['total_new_purchase_cost'] ?? 0) + ($fin['new_purchase_vat'] ?? 0);
+                                $billWithTransit  = ($fin['simulated_bill_payable'] ?? 0) + ($fin['simulated_transit_total'] ?? 0);
+                            @endphp
+                            @if($mandatoryWithVat > 0)
+                                <div class="d-flex justify-content-between fs-11 mb-1">
+                                    <span class="text-muted">خرید قبلی (با مالیات):</span>
+                                    <strong class="num-cell text-secondary">{{ number_format($mandatoryWithVat) }}</strong>
+                                </div>
+                            @endif
+                            <div class="d-flex justify-content-between fs-11 mb-1">
+                                <span class="text-muted">خرید جدید (با مالیات):</span>
+                                <strong class="num-cell">{{ number_format($newPurchWithVat) }}</strong>
                             </div>
-                            <div class="d-flex justify-content-between fs-12 pt-1 border-top">
-                                <span class="text-muted">صورتحساب برق:</span>
-                                <strong class="num-cell" style="color: var(--brand-green);">{{ number_format($fin['simulated_bill_payable']) }}</strong>
+                            <div class="d-flex justify-content-between fs-11 pt-1 border-top">
+                                <span class="text-muted">قبض برق + ترانزیت:</span>
+                                <strong class="num-cell" style="color: var(--brand-green);">{{ number_format($billWithTransit) }}</strong>
                             </div>
                         </div>
                     </div>
@@ -610,7 +631,9 @@
                             <tbody>
                             <tr>
                                 <td class="text-start ps-3 fw-bold" style="color: var(--brand-green);">۱. تجدیدپذیر (ماده ۱۶)</td>
-                                <td class="num-cell">-</td>
+                                <td class="num-cell fw-bold" style="color: var(--brand-green);">
+                                    {{ ($plan['renewable']['power_kw'] ?? 0) > 0 ? number_format($plan['renewable']['power_kw'], 1) : '-' }}
+                                </td>
                                 <td class="num-cell">{{ number_format($plan['renewable']['slots']['mid']) }}</td>
                                 <td class="num-cell">{{ number_format($plan['renewable']['slots']['peak']) }}</td>
                                 <td class="num-cell">{{ number_format($plan['renewable']['slots']['low']) }}</td>
@@ -715,20 +738,30 @@
                                 <h6 class="pro-card-title">نمودار مقایسه هزینه‌ها و نرخ هر کیلووات‌ساعت</h6>
                             </div>
                             <div class="card-body p-3 d-flex flex-column justify-content-between">
-                                {{-- نمودار گرافیکی تضمینی (بدون وابستگی به لود شدن اسکریپت خارجی) --}}
                                 <div>
+                                    {{-- میله ۱: حالت بدون خرید جدید --}}
                                     <div class="visual-bar-group">
                                         <div class="d-flex justify-content-between fs-12 mb-1">
                                             <span class="fw-bold text-secondary">۱. حالت بدون خرید جدید (تعرفه شبکه)</span>
                                             <span class="num-cell fw-bold text-danger">{{ number_format($fin['baseline_total_outflow']) }} ریال ({{ number_format($baseTotalPerKwh) }} ریال/kWh)</span>
                                         </div>
                                         <div class="visual-bar-track">
-                                            <div class="visual-bar-fill-bill" style="width: {{ $baseBillPct }}%;">
-                                                قبض برق: 100%
-                                            </div>
+                                            @if($baseBillPct > 0)
+                                                <div class="visual-bar-fill-bill" style="width: {{ $baseBillPct }}%;" title="صورتحساب برق">
+                                                    قبض ({{ $baseBillPct }}%)
+                                                </div>
+                                            @endif
+                                            @if($mandatoryPct > 0)
+                                                <div class="d-flex align-items-center justify-content-center text-white fw-bold"
+                                                     style="width: {{ $mandatoryPct }}%; background-color: #64748b; font-size: 11px;"
+                                                     title="خریدهای اجباری قبلی">
+                                                    خرید قبلی ({{ $mandatoryPct }}%)
+                                                </div>
+                                            @endif
                                         </div>
                                     </div>
 
+                                    {{-- میله ۲: حالت سبد خرید بهینه --}}
                                     <div class="visual-bar-group mb-2">
                                         <div class="d-flex justify-content-between fs-12 mb-1">
                                             <span class="fw-bold" style="color: var(--brand-green);">۲. حالت سبد خرید بهینه پیشنهادی</span>
@@ -737,12 +770,19 @@
                                         <div class="visual-bar-track">
                                             @if($optBillPct > 0)
                                                 <div class="visual-bar-fill-bill" style="width: {{ $optBillPct }}%;" title="مبلغ صورتحساب برق">
-                                                    قبض
+                                                    قبض ({{ $optBillPct }}%)
                                                 </div>
                                             @endif
                                             @if($optPurchPct > 0)
-                                                <div class="visual-bar-fill-purchase" style="width: {{ $optPurchPct }}%;" title="هزینه خرید برق">
-                                                    خرید برق
+                                                <div class="visual-bar-fill-purchase" style="width: {{ $optPurchPct }}%;" title="هزینه خرید سبد جدید">
+                                                    خرید جدید ({{ $optPurchPct }}%)
+                                                </div>
+                                            @endif
+                                            @if($mandatoryPct > 0)
+                                                <div class="d-flex align-items-center justify-content-center text-white fw-bold"
+                                                     style="width: {{ $mandatoryPct }}%; background-color: #64748b; font-size: 11px;"
+                                                     title="خریدهای اجباری قبلی">
+                                                    خرید قبلی ({{ $mandatoryPct }}%)
                                                 </div>
                                             @endif
                                         </div>
@@ -751,13 +791,16 @@
 
                                 {{-- راهنمای نمودار و خلاصه مقایسه نرخ واحد --}}
                                 <div class="p-2 rounded bg-light border mt-2">
-                                    <div class="d-flex justify-content-around fs-11 mb-2 pb-2 border-bottom">
-                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-brown);"></i> سهم صورتحساب برق</span>
-                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-green);"></i> سهم خرید قراردادها</span>
+                                    <div class="d-flex flex-wrap justify-content-around gap-2 fs-11 mb-2 pb-2 border-bottom">
+                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-brown);"></i> صورتحساب برق</span>
+                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-green);"></i> خرید سبد جدید</span>
+                                        @if($mandatoryCost > 0)
+                                            <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: #64748b;"></i> خرید اجباری قبلی</span>
+                                        @endif
                                     </div>
                                     <div class="d-flex justify-content-between align-items-center fs-12 px-2">
                                         <span class="text-muted">صرفه‌جویی به ازای هر کیلووات‌ساعت:</span>
-                                        <strong class="num-cell text-success fs-13">{{ number_format($savedPerKwh) }} ریال / kWh</strong>
+                                        <strong class="text-success fs-13"><span class="num-cell">{{ number_format($savedPerKwh) }}</span> ریال / kWh</strong>
                                     </div>
                                 </div>
                             </div>
@@ -928,7 +971,9 @@
             const fa = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹','٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
             const en = ['0','1','2','3','4','5','6','7','8','9','0','1','2','3','4','5','6','7','8','9'];
             let s = String(str);
-            for (let i = 0; i < fa.length; i++) s = s.replaceAll(fa[i], en[i]);
+            for (let i = 0; i < fa.length; i++) {
+                s = s.replaceAll(fa[i], en[i]);
+            }
             return s;
         }
 
@@ -941,134 +986,232 @@
             let str = removeCommas(nStr);
             let clean = str.replace(/[^0-9.]/g, '');
             if (!clean) return '';
+
             let parts = clean.split('.');
-            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-            return parts.join('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+            return parts.length > 1 ? parts[0] + '.' + parts.slice(1).join('') : parts[0];
         }
 
-        document.addEventListener("DOMContentLoaded", function() {
-            if (typeof jQuery !== 'undefined') {
-                const $ = jQuery;
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof jQuery === 'undefined') return;
+            const $ = jQuery;
 
-                if ($.fn.select2) {
-                    $('.select2').select2({ placeholder: "جستجو و انتخاب مشترک...", width: '100%', dir: "rtl" });
-                }
+            if ($.fn.select2) {
+                $('.select2').select2({
+                    placeholder: 'جستجو و انتخاب مشترک...',
+                    width: '100%',
+                    dir: 'rtl'
+                });
+            }
 
-                $(document).on('input', '.num-format', function() {
-                    $(this).val(addCommas($(this).val()));
+            // فرمت سه‌رقمی زنده هنگام تایپ
+            $(document).on('input', '.num-format', function () {
+                $(this).val(addCommas($(this).val()));
+            });
+
+            // بررسی مجموع ساعات شبانه‌روز (با دقت اعشاری)
+            function checkDailyHoursSum() {
+                let m = parseFloat(faToEn($('#daily_mid').val())) || 0;
+                let p = parseFloat(faToEn($('#daily_peak').val())) || 0;
+                let l = parseFloat(faToEn($('#daily_low').val())) || 0;
+                let sum = Number((m + p + l).toFixed(2));
+
+                let $badge = $('#daily-hours-badge');
+                $badge.text(`مجموع: ${sum} ساعت`);
+                $badge
+                    .toggleClass('bg-success-subtle text-success', Math.abs(sum - 24) < 0.01)
+                    .toggleClass('bg-danger-subtle text-danger', Math.abs(sum - 24) >= 0.01);
+            }
+
+            $(document).on('input', '.daily-hour-input', checkDailyHoursSum);
+            checkDailyHoursSum();
+
+            // محاسبه مجموع مصرف چهار بازه
+            function updateConsumptionSum() {
+                let m = parseFloat(removeCommas($('#cons_mid').val())) || 0;
+                let p = parseFloat(removeCommas($('#cons_peak').val())) || 0;
+                let l = parseFloat(removeCommas($('#cons_low').val())) || 0;
+                let f = parseFloat(removeCommas($('#cons_friday').val())) || 0;
+                $('#total-consumption-badge').text(addCommas(Math.round((m + p + l + f) * 100) / 100) + ' kWh');
+            }
+
+            $(document).on('input', '.cons-input', updateConsumptionSum);
+            updateConsumptionSum();
+
+            // شمارنده یکتا برای جلوگیری از تداخل ایندکس پس از حذف ردیف‌ها
+            let existingPurchaseIndex = $('#existing-purchases-container .existing-purchase-row').length;
+
+            function buildExistingPurchaseRow(index, data = {}) {
+                let optionsHtml = '';
+                Object.keys(purchaseTypes).forEach(typeId => {
+                    let selected = String(data.type ?? 1) === String(typeId) ? 'selected' : '';
+                    optionsHtml += `<option value="${typeId}" ${selected}>${purchaseTypes[typeId]}</option>`;
                 });
 
-                function checkDailyHoursSum() {
-                    let m = parseFloat($('#daily_mid').val()) || 0;
-                    let p = parseFloat($('#daily_peak').val()) || 0;
-                    let l = parseFloat($('#daily_low').val()) || 0;
-                    let sum = m + p + l;
-                    let $badge = $('#daily-hours-badge');
-                    $badge.text(`مجموع: ${sum} ساعت`);
-                    $badge.toggleClass('bg-success-subtle text-success', sum === 24) .toggleClass('bg-danger-subtle text-danger', sum !== 24); }$(document).on('input', '.daily-hour-input', checkDailyHoursSum);
-                checkDailyHoursSum();
+                const baseRate   = data.rate ?? 0;
+                const midRate    = data.mid_rate ?? '';
+                const peakRate   = data.peak_rate ?? '';
+                const lowRate    = data.low_rate ?? '';
+                const fridayRate = data.friday_rate ?? '';
 
-                function updateConsumptionSum() {
-                    let m = parseFloat(removeCommas($('#cons_mid').val())) || 0;
-                    let p = parseFloat(removeCommas($('#cons_peak').val())) || 0;
-                    let l = parseFloat(removeCommas($('#cons_low').val())) || 0;
-                    let f = parseFloat(removeCommas($('#cons_friday').val())) || 0;
-                    $('#total-consumption-badge').text(addCommas(m + p + l + f) + ' kWh');
+                return `
+<div class="row g-2 align-items-end mb-2 pb-2 border-bottom existing-purchase-row" data-index="${index}">
+    <input type="hidden" name="existing_purchases[${index}][mid_rate]" class="slot-rate-hidden" value="${midRate}">
+    <input type="hidden" name="existing_purchases[${index}][peak_rate]" class="slot-rate-hidden" value="${peakRate}">
+    <input type="hidden" name="existing_purchases[${index}][low_rate]" class="slot-rate-hidden" value="${lowRate}">
+    <input type="hidden" name="existing_purchases[${index}][friday_rate]" class="slot-rate-hidden" value="${fridayRate}">
+
+    <div class="col-md-2">
+        <label class="form-label fs-11 text-muted mb-1">نوع خرید</label>
+        <select name="existing_purchases[${index}][type]" class="form-select form-select-sm">${optionsHtml}</select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label fs-11 text-muted mb-1">میان‌باری (kWh)</label>
+        <input type="text" name="existing_purchases[${index}][mid_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.mid_usage ?? 0)}">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label fs-11 text-muted mb-1">اوج‌بار (kWh)</label>
+        <input type="text" name="existing_purchases[${index}][peak_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.peak_usage ?? 0)}">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label fs-11 text-muted mb-1">کم‌باری (kWh)</label>
+        <input type="text" name="existing_purchases[${index}][low_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.low_usage ?? 0)}">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label fs-11 text-muted mb-1">جمعه (kWh)</label>
+        <input type="text" name="existing_purchases[${index}][friday_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.friday_usage ?? 0)}">
+    </div>
+    <div class="col-md-1">
+        <label class="form-label fs-11 text-muted mb-1">نرخ</label>
+        <input type="text" name="existing_purchases[${index}][rate]" class="form-control form-control-sm num-format text-center existing-base-rate" value="${addCommas(baseRate)}">
+    </div>
+    <div class="col-md-1">
+        <button type="button" class="btn btn-sm btn-outline-danger w-100 btn-remove-existing" title="حذف ردیف">
+            <i class="ri-delete-bin-line"></i>
+        </button>
+    </div>
+</div>`;
+            }
+
+// همگام‌سازی نرخ‌های مخفی بازه‌ها در صورتی که کاربر نرخ اصلی ردیف را به‌صورت دستی تغییر دهد
+            $(document).on('input', '.existing-base-rate', function () {
+                const cleanVal = removeCommas($(this).val());
+                $(this).closest('.existing-purchase-row').find('.slot-rate-hidden').val(cleanVal);
+            });
+
+            $('#btn-add-existing-purchase').on('click', function () {
+                $('#existing-purchases-container').append(buildExistingPurchaseRow(existingPurchaseIndex++));
+            });
+
+            $(document).on('click', '.btn-remove-existing', function () {
+                $(this).closest('.existing-purchase-row').remove();
+            });
+
+            // مقداردهی اولیه دیماند قراردادی با تغییر مشترک
+            $('#customer_id').on('change', function () {
+                let demand = $(this).find('option:selected').data('demand');
+                if (demand !== undefined && demand !== '') {
+                    $('#contract_power').val(addCommas(demand));
+                } else {
+                    $('#contract_power').val('');
                 }
-                $(document).on('input', '.cons-input', updateConsumptionSum);
-                updateConsumptionSum();
+            });
 
-                function buildExistingPurchaseRow(index, data = {}) {
-                    let optionsHtml = '';
-                    Object.keys(purchaseTypes).forEach(typeId => {
-                        let selected = (String(data.type || 1) === String(typeId)) ? 'selected' : '';
-                        optionsHtml += `<option value="${typeId}" ${selected}>${purchaseTypes[typeId]}</option>`;
-                    });
+            // واکشی نرخ‌ها، ساعات، مصرف و خریدهای قبلی دوره با انتخاب مشترک و دوره
+            let setupRequest = null;
 
-                    return `
-                <div class="row g-2 align-items-end mb-2 pb-2 border-bottom existing-purchase-row" data-index="${index}">
-                    <div class="col-md-2">
-                        <label class="form-label fs-11 text-muted mb-1">نوع خرید</label>
-                        <select name="existing_purchases[${index}][type]" class="form-select form-select-sm">${optionsHtml}</select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label fs-11 text-muted mb-1">میان‌باری (kWh)</label>
-                        <input type="text" name="existing_purchases[${index}][mid_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.mid_usage ?? 0)}">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label fs-11 text-muted mb-1">اوج‌بار (kWh)</label>
-                        <input type="text" name="existing_purchases[${index}][peak_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.peak_usage ?? 0)}">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label fs-11 text-muted mb-1">کم‌باری (kWh)</label>
-                        <input type="text" name="existing_purchases[${index}][low_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.low_usage ?? 0)}">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label fs-11 text-muted mb-1">جمعه (kWh)</label>
-                        <input type="text" name="existing_purchases[${index}][friday_usage]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.friday_usage ?? 0)}">
-                    </div>
-                    <div class="col-md-1">
-                        <label class="form-label fs-11 text-muted mb-1">نرخ</label>
-                        <input type="text" name="existing_purchases[${index}][rate]" class="form-control form-control-sm num-format text-center" value="${addCommas(data.rate ?? 0)}">
-                    </div>
-                    <div class="col-md-1">
-                        <button type="button" class="btn btn-sm btn-outline-danger w-100 btn-remove-existing"><i class="ri-delete-bin-line"></i></button>
-                    </div>
-                </div>`;
+            $('#customer_id, #period_id').on('change', function () {
+                let customerId = $('#customer_id').val();
+                let periodId   = $('#period_id').val();
+                if (!customerId || !periodId) return;
+
+                if (setupRequest && setupRequest.readyState !== 4) {
+                    setupRequest.abort();
                 }
 
-                $('#btn-add-existing-purchase').on('click', function() {
-                    let idx = $('#existing-purchases-container .existing-purchase-row').length;
-                    $('#existing-purchases-container').append(buildExistingPurchaseRow(idx));
-                });
+                setupRequest = $.get("{{ route('procurement.setup') }}", {
+                    customer_id: customerId,
+                    period_id: periodId
+                }, function (res) {
+                    if (!res.success) return;
 
-                $(document).on('click', '.btn-remove-existing', function() {$(this).closest('.existing-purchase-row').remove();
-                });
+                    // ۱. به‌روزرسانی ساعات شبانه‌روز (اولویت با daily_hours محاسبه‌شده در کنترلر)
+                    if (res.daily_hours) {
+                        $('#daily_mid').val(res.daily_hours.mid);
+                        $('#daily_peak').val(res.daily_hours.peak);
+                        $('#daily_low').val(res.daily_hours.low);
+                        $('#daily_friday').val(res.daily_hours.friday);
+                        $('#r_day_count').val(res.daily_hours.day_count);
+                        $('#r_friday_count').val(res.daily_hours.friday_count);
+                    } else if (res.rates) {
+                        // Fallback در صورت دریافت مستقیم ساعات ماهانه از rates
+                        let r = res.rates;
+                        let days = Math.max(1, parseInt(r.day_count, 10) || 30);
+                        let fridays = Math.max(1, parseInt(r.friday_count, 10) || 4);
+                        let fMonthly = parseFloat(r.friday_hour_count) || 0;
 
-                $('#customer_id').on('change', function() {
-                    let demand = $(this).find('option:selected').data('demand');
-                    if (demand !== undefined && demand !== '') {
-                        $('#contract_power').val(addCommas(demand));
+                        if (r.mid_hour_count !== undefined)  $('#daily_mid').val(Number((r.mid_hour_count / days).toFixed(2)));
+                        if (r.low_hour_count !== undefined)  $('#daily_low').val(Number((r.low_hour_count / days).toFixed(2)));
+                        if (r.peak_hour_count !== undefined) $('#daily_peak').val(Number(((parseFloat(r.peak_hour_count) + fMonthly) / days).toFixed(2)));
+                        $('#daily_friday').val(fMonthly > 0 ? Number((fMonthly / fridays).toFixed(2)) : 0);
+                        $('#r_day_count').val(days);
+                        $('#r_friday_count').val(fridays);
+                    }
+                    checkDailyHoursSum();
+
+                    // ۲. همگام‌سازی نرخ‌های پیشرفته تعرفه (Rate)
+                    if (res.rates) {
+                        let r = res.rates;
+                        if (r.made16_percent !== undefined) $('#r_made16_percent').val(r.made16_percent);
+                        if (r.made16_rate !== undefined)    $('#r_made16_rate').val(addCommas(r.made16_rate));
+                        if (r.tabsare14 !== undefined)      $('#r_tabsare14').val(addCommas(r.tabsare14));
+                        if (r.avg_price_first_stock_board_mid !== undefined)  $('#r_fb_mid').val(addCommas(r.avg_price_first_stock_board_mid));
+                        if (r.avg_price_first_stock_board_peak !== undefined) $('#r_fb_peak').val(addCommas(r.avg_price_first_stock_board_peak));
+                        if (r.avg_price_first_stock_board_low !== undefined)  $('#r_fb_low').val(addCommas(r.avg_price_first_stock_board_low));
+                    }
+
+                    // ۳. به‌روزرسانی مقادیر مصرف یا پاک‌سازی مقادیر مشترک قبلی در صورت نبود سابقه
+                    if (res.consumption) {
+                        $('#cons_mid').val(addCommas(res.consumption.mid));
+                        $('#cons_peak').val(addCommas(res.consumption.peak));
+                        $('#cons_low').val(addCommas(res.consumption.low));
+                        $('#cons_friday').val(addCommas(res.consumption.friday));
+                        $('#reactive_use').val(addCommas(res.consumption.reactive_use));
+                        if (res.consumption.contract_power > 0) {
+                            $('#contract_power').val(addCommas(res.consumption.contract_power));
+                        }
+                        $('#use_power').val(addCommas(res.consumption.use_power));
+                    } else {
+                        $('#cons_mid, #cons_peak, #cons_low, #reactive_use, #use_power').val('');
+                        $('#cons_friday').val('0');
+                    }
+                    updateConsumptionSum();
+
+                    // ۴. بازسازی لیست خریدهای اجباری/قبلی ثبت‌شده برای مشترک در این دوره
+                    const $container = $('#existing-purchases-container');
+                    $container.empty();
+                    existingPurchaseIndex = 0;
+
+                    if (Array.isArray(res.existing_purchases) && res.existing_purchases.length > 0) {
+                        res.existing_purchases.forEach(item => {
+                            $container.append(buildExistingPurchaseRow(existingPurchaseIndex++, item));
+                        });
+                    }
+                });
+            });
+
+            // پاک‌سازی و استانداردسازی تمام اعداد پیش از ارسال فرم
+            $('#advisor-form').on('submit', function () {
+                $(this).find('input[type="text"], input[type="number"]').each(function () {
+                    let val = $(this).val();
+                    if (val !== '') {
+                        $(this).val($(this).hasClass('num-format') ? removeCommas(val) : faToEn(val).trim());
                     }
                 });
 
-                $('#customer_id, #period_id').on('change', function() {
-                    let customerId = $('#customer_id').val();
-                    let periodId   = $('#period_id').val();
-                    if (!customerId || !periodId) return;
-
-                    $.get("{{ route('procurement.setup') }}", { customer_id: customerId, period_id: periodId }, function(res) {
-                        if (!res.success) return;
-
-                        if (res.rates) {
-                            let r = res.rates;
-                            if (r.mid_hour_count !== undefined)  $('#daily_mid').val(r.mid_hour_count);
-                            if (r.peak_hour_count !== undefined) $('#daily_peak').val(r.peak_hour_count);
-                            if (r.low_hour_count !== undefined)  $('#daily_low').val(r.low_hour_count);
-                            if (r.day_count !== undefined)       $('#r_day_count').val(r.day_count);
-                            if (r.friday_count !== undefined)    $('#r_friday_count').val(r.friday_count);
-                            checkDailyHoursSum();
-                        }
-
-                        if (res.consumption) {
-                            $('#cons_mid').val(addCommas(res.consumption.mid));
-                            $('#cons_peak').val(addCommas(res.consumption.peak));
-                            $('#cons_low').val(addCommas(res.consumption.low));
-                            $('#cons_friday').val(addCommas(res.consumption.friday));
-                            $('#reactive_use').val(addCommas(res.consumption.reactive_use));
-                            $('#contract_power').val(addCommas(res.consumption.contract_power));
-                            $('#use_power').val(addCommas(res.consumption.use_power));
-                            updateConsumptionSum();
-                        }
-                    });
-                });
-
-                $('#advisor-form').on('submit', function() {
-                    $('.num-format').each(function() {
-                        $(this).val(removeCommas($(this).val()));
-                    });
-                });
-            }
+                const $submitBtn = $(this).find('button[type="submit"]');
+                $submitBtn.prop('disabled', true).html('<i class="ri-loader-4-line ri-spin align-middle me-1"></i> در حال محاسبه سبد بهینه...');
+            });
         });
     </script>
 @endsection

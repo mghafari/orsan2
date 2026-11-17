@@ -18,38 +18,49 @@ class BillEngine
     {
         $details = [];
 
+        // تشخیص ساختار صورتحساب (۱: مجزا، ۲: یکجا/تجمیعی انرژی و ترانزیت)
+        $isUnifiedBill = (int) ($this->consum->billing_structure_type ?? 1) === 2;
+        $details['is_unified_bill'] = $isUnifiedBill;
+
         // ۱. انرژی مصرف‌نشده و کسر خریدهای خارج از شبکه
         $usedService = new UnUsedPurchaseCalculator($this->rate, $this->consum, $this->purchases);
         $unUsedDeduction = $usedService->totalUnUsedPrice();
-        $details['unused_kwh'] = $usedService->totalUnUsed();
+        $details['unused_kwh']   = $usedService->totalUnUsed();
         $details['used_percent'] = $usedService->totalUsedPercent();
 
         // ۲. محاسبه‌گر ترانزیت به عنوان شیء مستقل
         $transitService = new TransitCalculator($this->rate, $this->consum);
-        $transitPrice = $transitService->price();
-        $details['transit_tax'] = $transitService->tax();
-        $details['transit_total'] = $transitService->totalPrice();
+        $transitPrice   = $transitService->price();
+        $details['transit_kwh']        = $transitService->amountCalculate();
+        $details['transit_rate']       = $transitService->rate();
+        $details['transit_tax']        = $transitService->tax();
+        $details['transit_adjustment'] = $transitService->adjustment();
+        $details['transit_total']      = $transitService->totalPrice();
 
         // ۳. تجاوز از قدرت (دیماند)
         $abuseService = new AbuseOfPower($this->rate, $this->consum);
-        $abusePrice = $abuseService->totalPrice();
+        $abusePrice   = $abuseService->totalPrice();
 
         // ۴. سوخت نیروگاهی (تبصره ۱۴)
         $fuelService = new PowerPlantFuel($this->rate, $this->consum, $this->purchases);
-        $fuelPrice = $fuelService->totalPrice();
+        $fuelPrice   = $fuelService->totalPrice();
 
         // ۵. ماده ۱۶ قانون جهش تولید دانش‌بنیان
         $made16Service = new Made16Calculator($this->rate, $this->consum, $this->purchases);
         $renewablePrice = $made16Service->totalPrice();
-        $renewablePriceWithoutPurchase = $made16Service->renewablePriceWithoutPurchase();
+        $details['renewable_without_purchase'] = $made16Service->renewablePriceWithoutPurchase();
 
         // ۶. نیابت انرژی
         $niabatService = new Niabat($this->rate, $this->consum, $this->purchases);
-        $niabatPrice = $niabatService->totalPrice();
+        $niabatPrice   = $niabatService->totalPrice();
+        $details['niabat_amounts'] = $niabatService->amount();
+        $details['niabat_prices']  = $niabatService->price();
 
         // ۷. مابه‌التفاوت اجرای مقررات
         $diffService = new DifferenceCalculator($this->rate, $this->consum, $this->purchases);
-        $diffPrice = $diffService->totalPrice();
+        $diffPrice   = $diffService->totalPrice();
+        $details['diff_amounts'] = $diffService->amount();
+        $details['diff_prices']  = $diffService->price();
 
         // ۸. آبونمان
         $abonmanPrice = (float) $this->rate->abonman();
@@ -58,7 +69,7 @@ class BillEngine
         $reactiveService = new Reactive(
             $this->rate,
             $this->consum,
-            $niabatService,
+            $this->niabatService ?? $niabatService,
             $diffService,
             $made16Service,
             $abuseService
@@ -77,7 +88,7 @@ class BillEngine
         $loadFactorService = new LoadFactor(
             consumption:    $this->consum,
             contractDemand: $contractDemand,
-            daysCount:      (int) ($this->consum->days_count ?? 30)
+            daysCount:      (int) ($this->consum->days_count ?? $this->rate->dayCount() ?? 30)
         );
         $details['load_factor'] = $loadFactorService->percentage();
 
@@ -95,7 +106,7 @@ class BillEngine
         );
         $chargePrice = $chargeService->totalPrice();
 
-        // ۱۲. مالیات بر ارزش افزوده ۱۰٪
+        // ۱۲. مالیات بر ارزش افزوده ۱۰٪ (همراه با تزریق $transitService برای پوشش قبوض یکجا)
         $taxService = new TaxCalculator(
             $niabatService,
             $diffService,
@@ -105,11 +116,12 @@ class BillEngine
             $abuseService,
             $abonmanPrice,
             $usedService,
-            $this->consum
+            $this->consum,
+            $transitService // <-- پارامتر دهم جهت اعمال پایه ترانزیت در حالت قبض واحد
         );
         $taxPrice = $taxService->totalPrice();
 
-        // ۱۳. ساخت خروجی نهایی با شیء ترانزیت
+        // ۱۳. ساخت خروجی نهایی
         return new BillResult(
             niabatPrice:              $niabatPrice,
             differencePrice:          $diffPrice,
@@ -131,7 +143,7 @@ class BillEngine
             reactive:                 $reactiveService,
             loadFactor:               $loadFactorService,
             customer:                 $this->customer,
-            transit:                  $transitService // <-- شیء کامل ترانزیت اضافه شد
+            transit:                  $transitService
         );
     }
 }

@@ -30,6 +30,31 @@ class ProcurementAdvisorController extends Controller
         $periodId   = (int) $request->period_id;
 
         $rateData = $rateService->getRatesForCustomerAndPeriod($customerId, $periodId);
+        $rates    = $rateData['rates'] ?? [];
+
+        $dayCount    = max(1, (int) ($rates['day_count'] ?? 30));
+        $fridayCount = max(1, (int) ($rates['friday_count'] ?? 4));
+
+        $rawMid    = (float) ($rates['mid_hour_count'] ?? 12);
+        $rawPeak   = (float) ($rates['peak_hour_count'] ?? 5);
+        $rawLow    = (float) ($rates['low_hour_count'] ?? 7);
+        $rawFriday = (float) ($rates['friday_hour_count'] ?? 0);
+
+        // تشخیص خودکار روزانه یا ماهانه بودن ساعات در آرایه rates
+        $isMonthly = ($rawMid > 24 || $rawPeak > 24 || $rawLow > 24);
+
+        if ($isMonthly) {
+            $dailyFriday = $rawFriday > 0 ? round($rawFriday / $fridayCount, 2) : 0;
+            $dailyMid    = round($rawMid / $dayCount, 2);
+            $dailyLow    = round($rawLow / $dayCount, 2);
+            $dailyPeak   = round(($rawPeak + $rawFriday) / $dayCount, 2);
+        } else {
+            $dailyMid    = $rawMid;
+            $dailyPeak   = $rawPeak;
+            $dailyLow    = $rawLow;
+            $dailyFriday = $rawFriday > 24 ? round($rawFriday / $fridayCount, 2) : $rawFriday;
+        }
+
         $existingConsumption = Consumption::with('purchases')
             ->where('customer_id', $customerId)
             ->where('period_id', $periodId)
@@ -37,7 +62,15 @@ class ProcurementAdvisorController extends Controller
 
         return response()->json([
             'success'     => true,
-            'rates'       => $rateData['rates'] ?? [],
+            'rates'       => $rates,
+            'daily_hours' => [
+                'mid'          => $dailyMid,
+                'peak'         => $dailyPeak,
+                'low'          => $dailyLow,
+                'friday'       => $dailyFriday,
+                'day_count'    => $dayCount,
+                'friday_count' => $fridayCount,
+            ],
             'consumption' => $existingConsumption ? [
                 'mid'            => (float) $existingConsumption->all_mid_use,
                 'peak'           => (float) $existingConsumption->all_pik_use,
@@ -54,10 +87,13 @@ class ProcurementAdvisorController extends Controller
                 'low_usage'    => (float) $p->low_usage,
                 'friday_usage' => (float) $p->friday_usage,
                 'rate'         => (float) ($p->rate ?: $p->mid_rate ?: 0),
+                'mid_rate'     => (float) ($p->mid_rate ?? $p->rate ?? 0),
+                'peak_rate'    => (float) ($p->peak_rate ?? $p->rate ?? 0),
+                'low_rate'     => (float) ($p->low_rate ?? $p->rate ?? 0),
+                'friday_rate'  => (float) ($p->friday_rate ?? $p->rate ?? 0),
             ])->toArray() : [],
         ]);
     }
-
     public function optimize(
         Request $request,
         OptimalProcurementService $optimizer,
@@ -90,13 +126,29 @@ class ProcurementAdvisorController extends Controller
             'existing_purchases.*.friday_usage' => 'nullable|numeric|min:0',
             'existing_purchases.*.rate'         => 'nullable|numeric|min:0',
 
-            'offer_rates.flat'      => 'nullable|numeric|min:0',
-            'offer_rates.mid'       => 'nullable|numeric|min:0',
-            'offer_rates.peak'      => 'nullable|numeric|min:0',
-            'offer_rates.low'       => 'nullable|numeric|min:0',
-            'offer_rates.renewable' => 'nullable|numeric|min:0',
+
+            'existing_purchases.*.mid_rate'     => 'nullable|numeric|min:0',
+            'existing_purchases.*.peak_rate'    => 'nullable|numeric|min:0',
+            'existing_purchases.*.low_rate'     => 'nullable|numeric|min:0',
+            'existing_purchases.*.friday_rate'  => 'nullable|numeric|min:0',
+            'flat_purchase_type'                => 'nullable|integer',
+            'slot_purchase_type'                => 'nullable|integer',
 
             'custom_rates' => 'nullable|array',
+            'offer_rates.flat'      => 'nullable|numeric|min:0|required_if:allowed.flat,1',
+            'offer_rates.mid'       => 'nullable|numeric|min:0|required_if:allowed.slot,1',
+            'offer_rates.peak'      => 'nullable|numeric|min:0|required_if:allowed.slot,1',
+            'offer_rates.low'       => 'nullable|numeric|min:0|required_if:allowed.slot,1',
+            'offer_rates.renewable' => 'nullable|numeric|min:0|required_if:allowed.renewable,1',
+
+        ]
+
+        , [
+            'offer_rates.flat.required_if'      => 'در صورت مجاز بودن بار ثابت، وارد کردن نرخ پیشنهادی بار ثابت الزامی است.',
+            'offer_rates.mid.required_if'       => 'در صورت مجاز بودن بار بازه‌ای، وارد کردن نرخ بازه‌ای میان‌باری الزامی است.',
+            'offer_rates.peak.required_if'      => 'در صورت مجاز بودن بار بازه‌ای، وارد کردن نرخ بازه‌ای اوج‌بار الزامی است.',
+            'offer_rates.low.required_if'       => 'در صورت مجاز بودن بار بازه‌ای، وارد کردن نرخ بازه‌ای کم‌باری الزامی است.',
+            'offer_rates.renewable.required_if' => 'در صورت مجاز بودن تجدیدپذیر، وارد کردن نرخ پیشنهادی تجدیدپذیر الزامی است.',
         ]);
 
         $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
@@ -108,15 +160,23 @@ class ProcurementAdvisorController extends Controller
         $ratePackage = $rateService->getRatesForCustomerAndPeriod($customer->id, $period->id);
         $baseRates   = $ratePackage['rates'] ?? [];
 
-        // تبدیل ساعات شبانه‌روز (مثلاً 12، 6، 6) به کل ساعات ماه بر اساس تعداد روزهای دوره و جمعه‌ها
         $dayCount    = (int) ($validated['custom_rates']['day_count'] ?? $baseRates['day_count'] ?? 30);
         $fridayCount = (int) ($validated['custom_rates']['friday_count'] ?? $baseRates['friday_count'] ?? 4);
 
+        $dailyMid    = (float) $validated['daily_hours']['mid'];
+        $dailyPeak   = (float) $validated['daily_hours']['peak'];
+        $dailyLow    = (float) $validated['daily_hours']['low'];
+        $dailyFriday = (float) $validated['daily_hours']['friday'];
+
+        // محاسبه کل ساعات ماهانه بدون هم‌پوشانی ساعات اوج جمعه با اوج روزهای عادی
+        $fridayMonthlyHours = $dailyFriday * $fridayCount;
+        $peakMonthlyHours   = max(0.0, ($dailyPeak * $dayCount) - $fridayMonthlyHours);
+
         $validated['hours'] = [
-            'mid'    => (float) $validated['daily_hours']['mid'] * $dayCount,
-            'peak'   => (float) $validated['daily_hours']['peak'] * $dayCount,
-            'low'    => (float) $validated['daily_hours']['low'] * $dayCount,
-            'friday' => (float) $validated['daily_hours']['friday'] * $fridayCount,
+            'mid'    => $dailyMid * $dayCount,
+            'peak'   => $peakMonthlyHours,
+            'low'    => $dailyLow * $dayCount,
+            'friday' => $fridayMonthlyHours,
         ];
 
         $validated['allowed'] = [

@@ -1,8 +1,8 @@
 <?php
 
 namespace App\DTO\Bill;
-use App\Services\Bill\TransitCalculator;
 
+use App\Services\Bill\TransitCalculator;
 
 class BillResult
 {
@@ -31,11 +31,33 @@ class BillResult
     ) {}
 
     /**
+     * بررسی یکجا بودن صورتحساب انرژی و ترانزیت (۱: مجزا، ۲: یکجا/تجمیعی)
+     */
+    public function isUnifiedBill(): bool
+    {
+        $structureType = $this->consum?->billing_structure_type
+            ?? $this->consum?->billingStructureType
+            ?? ($this->details['is_unified_bill'] ?? false ? 2 : 1);
+
+        return (int) $structureType === 2;
+    }
+
+    /**
      * مبلغ مالیات ترانزیت
      */
     public function transitTax(): float
     {
         return $this->transit ? $this->transit->tax() : 0.0;
+    }
+
+    /**
+     * مبلغ تعدیلات فاکتور ترانزیت
+     */
+    public function transitAdjustment(): float
+    {
+        return $this->transit
+            ? $this->transit->adjustment()
+            : (float) ($this->consum?->transit_adjustment ?? 0.0);
     }
 
     /**
@@ -50,9 +72,12 @@ class BillResult
     // ۱. مبالغ مالی صورتحساب
     // =========================================================================
 
+    /**
+     * جمع صورتحساب دوره جاری (بدون بدهی قبلی و تعدیلات)
+     */
     public function currentPeriodTotal(): float
     {
-        return $this->niabatPrice
+        $total = $this->niabatPrice
             + $this->differencePrice
             + $this->renewablePrice
             + $this->powerPlantFuelPrice
@@ -62,15 +87,37 @@ class BillResult
             + $this->chargePrice
             - $this->unUsedPurchaseDeduction
             + $this->taxPrice;
+
+        // در صورتحساب یکجا (تجمیعی)، بهای خالص ترانزیت در جمع دوره لحاظ می‌شود
+        // (مالیات ترانزیت قبلاً در پایه مالیاتی taxPrice محاسبه شده است)
+        if ($this->isUnifiedBill()) {
+            $total += $this->transitPrice;
+        }
+
+        return (float) $total;
     }
 
+    /**
+     * مبلغ کل قابل پرداخت صورتحساب (با احتساب بدهی و تعدیلات)
+     */
     public function totalPrice(): float
     {
-        return $this->currentPeriodTotal() + $this->debt + $this->adjustment;
+        $total = $this->currentPeriodTotal() + $this->debt + $this->adjustment;
+
+        // در صورتحساب یکجا، تعدیلات ترانزیت نیز به مبلغ نهایی اضافه می‌شود
+        if ($this->isUnifiedBill()) {
+            $total += $this->transitAdjustment();
+        }
+
+        return (float) $total;
     }
 
     public function transitPriceWithTax(): float
     {
+        if ($this->transit) {
+            return round($this->transit->price() + $this->transit->tax());
+        }
+
         $taxPercent = (float) ($this->rate?->rate['tax_percent'] ?? 10);
         return round($this->transitPrice * (1 + ($taxPercent / 100)));
     }
@@ -95,9 +142,19 @@ class BillResult
 
     public function totalActiveConsumption(): float
     {
-        return $this->loadFactor?->totalActive()
-            ?? $this->reactive?->activeConsumption()
-            ?? (float) ($this->consum?->total_consum ?? 0);
+        if ($this->loadFactor && method_exists($this->loadFactor, 'totalActive')) {
+            return (float) $this->loadFactor->totalActive();
+        }
+
+        if ($this->reactive && method_exists($this->reactive, 'activeConsumption')) {
+            return (float) $this->reactive->activeConsumption();
+        }
+
+        if ($this->consum && method_exists($this->consum, 'total')) {
+            return (float) $this->consum->total();
+        }
+
+        return (float) ($this->consum?->total_consum ?? 0);
     }
 
     /**
@@ -107,6 +164,7 @@ class BillResult
     {
         return (float) (
             $this->consum?->contractPower
+            ?? $this->consum?->contract_power
             ?? $this->consum?->contract_demand
             ?? $this->customer?->contracted_demand
             ?? $this->customer?->demand
@@ -120,13 +178,16 @@ class BillResult
      */
     public function maxDemand(): float
     {
-        if ($this->loadFactor) {
+        if ($this->loadFactor && method_exists($this->loadFactor, 'maxDemand')) {
             $demand = $this->loadFactor->maxDemand();
-            if ($demand > 0) return $demand;
+            if ($demand > 0) {
+                return (float) $demand;
+            }
         }
 
         return (float) (
-            $this->consum?->use_power
+            $this->consum?->usePower
+            ?? $this->consum?->use_power
             ?? $this->consum?->demand
             ?? $this->consum?->max_demand
             ?? 0
@@ -138,8 +199,19 @@ class BillResult
         return max(0.0, $this->maxDemand() - $this->contractPower());
     }
 
+    /**
+     * بررسی شمول جریمه تجاوز از قدرت (با رعایت وضعیت معافیت apply_abuse_penalty)
+     */
     public function hasDemandAbuse(): bool
     {
+        $applyPenalty = $this->consum?->applyAbusePenalty
+            ?? $this->consum?->apply_abuse_penalty
+            ?? true;
+
+        if (!$applyPenalty) {
+            return $this->abuseOfPowerPrice > 0;
+        }
+
         return $this->abuseOfPowerPrice > 0
             || ($this->contractPower() > 0 && $this->maxDemand() > $this->contractPower());
     }
@@ -167,7 +239,7 @@ class BillResult
     public function reactiveKvarh(): float
     {
         return $this->reactive?->reactiveConsumption()
-            ?? (float) ($this->consum?->reactive ?? 0);
+            ?? (float) ($this->consum?->reactive ?? $this->consum?->reactive_use ?? 0);
     }
 
     /**
@@ -205,6 +277,7 @@ class BillResult
     public function toArray(): array
     {
         return [
+            'is_unified_bill'     => $this->isUnifiedBill(),
             'niabat'              => round($this->niabatPrice),
             'difference'          => round($this->differencePrice),
             'renewable_made16'    => round($this->renewablePrice),
@@ -213,7 +286,10 @@ class BillResult
             'abuse_of_power'      => round($this->abuseOfPowerPrice),
             'abonman'             => round($this->abonmanPrice),
             'transit'             => round($this->transitPrice),
+            'transit_tax'         => round($this->transitTax()),
+            'transit_adjustment'  => round($this->transitAdjustment()),
             'transit_with_tax'    => round($this->transitPriceWithTax()),
+            'transit_total'       => round($this->transitTotalPrice()),
             'unused_deduction'    => round($this->unUsedPurchaseDeduction),
             'charge'              => round($this->chargePrice),
             'tax'                 => round($this->taxPrice),

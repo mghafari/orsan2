@@ -2,6 +2,26 @@
     .btn-custom-green { background-color: #1a4d2e; color: white; border: none; }
     .btn-custom-green:hover { background-color: #133a22; color: white; }
     .text-custom-brown { color: #8b5a2b; }
+    .border-custom-green { border-color: #1a4d2e !important; }
+    .bg-custom-green-subtle { background-color: #f0f7f3 !important; }
+
+    .structure-select-card {
+        border: 1.5px solid #e9ecef;
+        border-radius: 8px;
+        padding: 0.85rem 1rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        background-color: #ffffff;
+    }
+    .structure-select-card:hover {
+        border-color: #1a4d2e;
+        background-color: #fafcfb;
+    }
+    .structure-select-card.active {
+        border-color: #1a4d2e;
+        background-color: #f0f7f3;
+        box-shadow: 0 2px 6px rgba(26, 77, 46, 0.08);
+    }
 </style>
 
 <div class="row">
@@ -22,6 +42,38 @@
             @endforeach
         </select>
         <div class="form-text fs-11 text-muted">برای انتخاب چند مورد، کلید Ctrl را نگه دارید.</div>
+    </div>
+
+    <!-- ساختار پیش‌فرض صدور صورتحساب مشترک -->
+    <div class="col-12 mb-3">
+        <label class="form-label fw-medium text-custom-brown d-block mb-2">
+            ساختار پیش‌فرض صدور صورتحساب دوره <span class="text-danger">*</span>
+        </label>
+        @php
+            $defaultStructure = old('billing_structure_type', $customer->billing_structure_type ?? 1);
+        @endphp
+        <div class="row g-2">
+            <div class="col-md-6">
+                <label class="structure-select-card d-flex align-items-start gap-2 w-100 mb-0 {{ $defaultStructure == 1 ? 'active' : '' }}" for="struct_separate">
+                    <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="billing_structure_type" id="struct_separate" value="1"
+                           {{ $defaultStructure == 1 ? 'checked' : '' }} required>
+                    <div>
+                        <span class="fw-bold fs-13 text-dark d-block">دو قبض مجزا (انرژی و ترانزیت تفکیک‌شده)</span>
+                        <span class="fs-11 text-muted d-block mt-1">قبض برق شبکه و فاکتور ترانزیت به صورت جداگانه صادر می‌شوند (حالت پیش‌فرض).</span>
+                    </div>
+                </label>
+            </div>
+            <div class="col-md-6">
+                <label class="structure-select-card d-flex align-items-start gap-2 w-100 mb-0 {{ $defaultStructure == 2 ? 'active' : '' }}" for="struct_unified">
+                    <input class="form-check-input mt-1 flex-shrink-0" type="radio" name="billing_structure_type" id="struct_unified" value="2"
+                        {{ $defaultStructure == 2 ? 'checked' : '' }}>
+                    <div>
+                        <span class="fw-bold fs-13 text-dark d-block">قبض واحد تجمیعی (ترانزیت داخل قبض انرژی)</span>
+                        <span class="fs-11 text-muted d-block mt-1">تنها یک صورتحساب صادر می‌شود و ترانزیت، مالیات و عوارض تجمیعی درج می‌گردند.</span>
+                    </div>
+                </label>
+            </div>
+        </div>
     </div>
 
     <!-- اطلاعات فنی -->
@@ -68,3 +120,17 @@
         {{ $buttonText ?? 'ذخیره اطلاعات' }}
     </button>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const structRadios = document.querySelectorAll('input[name="billing_structure_type"]');
+        structRadios.forEach(radio => {
+            radio.addEventListener('change', function () {
+                document.querySelectorAll('.structure-select-card').forEach(card => card.classList.remove('active'));
+                if (this.checked) {
+                    this.closest('.structure-select-card').classList.add('active');
+                }
+            });
+        });
+    });
+</script>

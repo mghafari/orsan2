@@ -32,11 +32,47 @@ class PurchasesBag
     }
 
     /**
+     * مجموع کل کیلووات‌ساعت خریداری‌شده در یک بازه خاص (mid, peak, low, friday)
+     */
+    public function totalForBand(string $band): float
+    {
+        return (float) $this->items->sum($band);
+    }
+
+    /**
      * مجموع کل کیلووات‌ساعت خریداری‌شده از تمام منابع
      */
     public function totalKWh(): float
     {
         return array_sum($this->totalByPeriod());
+    }
+
+    /**
+     * مجموع مبلغ خالص تمام خریدها (بدون مالیات)
+     */
+    public function totalBaseCost(): float
+    {
+        return (float) $this->items->sum(fn(PurchaseData $p) => $p->baseCost());
+    }
+
+    /**
+     * مجموع مبلغ کل تمام خریدها با احتساب مالیات ارزش افزوده
+     */
+    public function totalCost(float $taxPercent = 10.0): float
+    {
+        return (float) $this->items->sum(fn(PurchaseData $p) => $p->cost($taxPercent));
+    }
+
+    /**
+     * میانگین کل توان خریداری‌شده در دوره بر حسب مگاوات (MW)
+     */
+    public function avgAnHour(int $dayCount = 30): float
+    {
+        if ($dayCount <= 0) {
+            return 0.0;
+        }
+
+        return round((($this->totalKWh() / 24) / $dayCount) / 1000, 3);
     }
 
     /**
@@ -61,22 +97,23 @@ class PurchasesBag
         $totalKwh    = $totalMid + $totalPeak + $totalLow + $totalFriday;
 
         $weightedRateMid = $totalMid > 0
-            ? ($matching->sum(fn($p) => $p->mid * ($p->rateMid ?? $p->rate ?? 0)) / $totalMid) : 0;
+            ? ($matching->sum(fn(PurchaseData $p) => $p->mid * $p->rateFor('mid')) / $totalMid)
+            : 0.0;
+
         $weightedRatePeak = $totalPeak > 0
-            ? ($matching->sum(fn($p) => $p->peak * ($p->ratePeak ?? $p->rate ?? 0)) / $totalPeak) : 0;
+            ? ($matching->sum(fn(PurchaseData $p) => $p->peak * $p->rateFor('peak')) / $totalPeak)
+            : 0.0;
+
         $weightedRateLow = $totalLow > 0
-            ? ($matching->sum(fn($p) => $p->low * ($p->rateLow ?? $p->rate ?? 0)) / $totalLow) : 0;
+            ? ($matching->sum(fn(PurchaseData $p) => $p->low * $p->rateFor('low')) / $totalLow)
+            : 0.0;
+
         $weightedRateFriday = $totalFriday > 0
-            ? ($matching->sum(fn($p) => $p->friday * ($p->rateFriday ?? $p->rate ?? 0)) / $totalFriday) : 0;
+            ? ($matching->sum(fn(PurchaseData $p) => $p->friday * $p->rateFor('friday')) / $totalFriday)
+            : 0.0;
 
-        $totalBaseCost = $matching->sum(function ($p) {
-            return ($p->mid * ($p->rateMid ?? $p->rate ?? 0))
-                + ($p->peak * ($p->ratePeak ?? $p->rate ?? 0))
-                + ($p->low * ($p->rateLow ?? $p->rate ?? 0))
-                + ($p->friday * ($p->rateFriday ?? $p->rate ?? 0));
-        });
-
-        $weightedRate = $totalKwh > 0 ? ($totalBaseCost / $totalKwh) : 0;
+        $totalBaseCost = (float) $matching->sum(fn(PurchaseData $p) => $p->baseCost());
+        $weightedRate  = $totalKwh > 0 ? ($totalBaseCost / $totalKwh) : 0.0;
 
         return new PurchaseData(
             peak:       $totalPeak,
@@ -92,67 +129,84 @@ class PurchasesBag
         );
     }
 
-    /** قرارداد دوجانبه (کد ۱) */
+    /**
+     * دریافت لیست انواع قراردادهای فعال جهت نمایش در جداول گزارش
+     * (شامل قراردادهای اصلی + هر نوع قراردادی از کدهای ۱ تا ۱۰ که در دوره جاری خرید دارد)
+     *
+     * @return array<int, array{title: string, data: PurchaseData}>
+     */
+    public function visibleTypes(array $alwaysVisible = [
+        Purchase::TYPE_BILATERAL,
+        Purchase::TYPE_BOURSE,
+        Purchase::TYPE_GREEN_BOURSE,
+        Purchase::TYPE_CUT_IMMUNE,
+        Purchase::TYPE_SAVING_CERTIFICATE,
+    ]): array {
+        $result = [];
+
+        foreach (Purchase::TYPE_TITLE as $typeId => $title) {
+            $data = $this->getByType($typeId);
+            if (in_array($typeId, $alwaysVisible, true) || $data->total() > 0) {
+                $result[$typeId] = [
+                    'title' => $title,
+                    'data'  => $data,
+                ];
+            }
+        }
+
+        return $result;
+    }
+
     public function bilateral(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_BILATERAL);
     }
 
-    /** خرید از بورس انرژی فیزیکی (کد ۲) */
     public function bourse(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_BOURSE);
     }
 
-    /** خرید از بورس سبز / ماده ۱۶ (کد ۳) */
     public function greenBourse(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_GREEN_BOURSE);
     }
 
-    /** تجدیدپذیر تحت مالکیت سرمایه‌گذار (کد ۴) */
     public function renewableInvestor(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_RENEWABLE_INVESTOR);
     }
 
-    /** تجدیدپذیر غیر تحت مالکیت (کد ۵) */
     public function renewableNonOwned(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_RENEWABLE_NON_OWNED);
     }
 
-    /** تابلوی برق آزاد (کد ۶) */
     public function freeBoard(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_FREE_BOARD);
     }
 
-    /** برق تضمینی (کد ۷) */
     public function guaranteed(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_GUARANTEED);
     }
 
-    /** مقیاس کوچک DG (کد ۸) */
     public function smallScale(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_SMALL_SCALE);
     }
 
-    /** طرح قطع‌نشو (کد ۹) */
     public function cutImmune(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_CUT_IMMUNE);
     }
 
-    /** گواهی صرفه‌جویی (کد ۱۰) */
     public function savingCertificate(): PurchaseData
     {
         return $this->getByType(Purchase::TYPE_SAVING_CERTIFICATE);
     }
 
-    // متدهای نام‌گذاری قبلی جهت سازگاری کامل کدهای قدیمی
     public function renewable(): PurchaseData
     {
         return $this->greenBourse();
@@ -168,9 +222,6 @@ class PurchasesBag
         return $this->savingCertificate();
     }
 
-    /**
-     * تجمیع تمامی خریدهای تجدیدپذیر (بورس سبز، تحت مالکیت و غیر مالکیت)
-     */
     public function totalRenewables(): array
     {
         $types = [
@@ -182,31 +233,13 @@ class PurchasesBag
         return $this->sumPeriodsByTypes($types);
     }
 
-    /**
-     * خریدهایی که از تأمین انرژی شبکه (نیابت توانیر) کسر می‌شوند
-     * تمام قراردادهای معتبر خارج از بازار مصرف را پوشش می‌دهند و از سهم نیابت کسر می‌گردند
-     */
     public function forNiabatDeduction(): array
     {
-        $types = [
-            Purchase::TYPE_BILATERAL,
-            Purchase::TYPE_BOURSE,
-            Purchase::TYPE_GREEN_BOURSE,
-            Purchase::TYPE_RENEWABLE_INVESTOR,
-            Purchase::TYPE_RENEWABLE_NON_OWNED,
-            Purchase::TYPE_FREE_BOARD,
-            Purchase::TYPE_GUARANTEED,
-            Purchase::TYPE_SMALL_SCALE,
-            Purchase::TYPE_CUT_IMMUNE,
-            Purchase::TYPE_SAVING_CERTIFICATE ,
-        ];
-
-        return $this->sumPeriodsByTypes($types);
+        return $this->sumPeriodsByTypes(array_keys(Purchase::TYPE_TITLE));
     }
 
     /**
-     * خریدهایی که از مابه‌التفاوت اجرای مقررات معاف هستند
-     * (انواع تجدیدپذیرها، طرح قطع‌نشو، برق آزاد و گواهی صرفه‌جویی)
+     * خریدهایی که از مابه‌التفاوت بازه‌ای معاف هستند (شامل تابلوی آزاد)
      */
     public function exemptFromDifference(): array
     {
@@ -223,61 +256,51 @@ class PurchasesBag
     }
 
     /**
-     * خریدهای معاف از عوارض سوخت نیروگاهی (بند هـ تبصره ۱۴)
-     * (تجدیدپذیرها، طرح‌های حمایتی قطع‌نشو و گواهی‌های صرفه‌جویی)
+     * استخراج تفکیک‌شده خرید تابلوی آزاد جهت محاسبه نرخ ECA
      */
+    public function freeBoardUsage(): array
+    {
+        return $this->sumPeriodsByTypes([Purchase::TYPE_FREE_BOARD]);
+    }
+
     public function exemptFromFuel($consumption = null): float
     {
-        // ۱. استثنا کردن قراردادهای دوجانبه و بورس انرژی مرسوم
         $excludedTypes = [
-            Purchase::TYPE_BILATERAL,     // قراردادهای دوجانبه
-            Purchase::TYPE_BOURSE,        // بورس انرژی فیزیکی
+            Purchase::TYPE_BILATERAL,
+            Purchase::TYPE_BOURSE,
+            Purchase::TYPE_FREE_BOARD,
         ];
 
-        // ۲. فیلتر قراردادهای مشمول معافیت
-        $exemptPurchases = $this->items->reject(function ($p) use ($excludedTypes) {
+        $exemptPurchases = $this->items->reject(function (PurchaseData $p) use ($excludedTypes) {
             return in_array((int) $p->type, $excludedTypes, true);
         });
-
-
 
         if ($exemptPurchases->isEmpty()) {
             return 0.0;
         }
 
-        // ۳. اگر شیء مصرف ارسال نشده باشد، کل حجم خریداری‌شده این دسته محاسبه می‌شود
         if (!$consumption) {
-            return (float) $exemptPurchases->sum(function ($p) {
-                return method_exists($p, 'total')
-                    ? (float) $p->total()
-                    : (float) (($p->mid ?? 0) + ($p->peak ?? 0) + ($p->low ?? 0) + ($p->friday ?? 0));
-            });
+            return (float) $exemptPurchases->sum(fn(PurchaseData $p) => $p->total());
         }
 
-        // ۴. اعمال قید مهم: سقف معافیت دقیقاً برابر با میزان مصرف واقعی در هر بازه است
         $cMid    = (float) ($consumption->mid ?? $consumption->all_mid_use ?? 0);
         $cPeak   = (float) ($consumption->peak ?? $consumption->all_pik_use ?? 0);
         $cLow    = (float) ($consumption->low ?? $consumption->all_low_use ?? 0);
         $cFriday = (float) ($consumption->friday ?? $consumption->all_friday_use ?? 0);
 
-        // مجموع خریدهای مشمول معافیت به تفکیک بازه
-        $buyMid    = (float) $exemptPurchases->sum(fn($p) => $p->mid ?? $p->mid_usage ?? 0);
-        $buyPeak   = (float) $exemptPurchases->sum(fn($p) => $p->peak ?? $p->peak_usage ?? 0);
-        $buyLow    = (float) $exemptPurchases->sum(fn($p) => $p->low ?? $p->low_usage ?? 0);
-        $buyFriday = (float) $exemptPurchases->sum(fn($p) => $p->friday ?? $p->friday_usage ?? 0);
+        $buyMid    = (float) $exemptPurchases->sum('mid');
+        $buyPeak   = (float) $exemptPurchases->sum('peak');
+        $buyLow    = (float) $exemptPurchases->sum('low');
+        $buyFriday = (float) $exemptPurchases->sum('friday');
 
-        // محاسبه حداقلِ (خرید، مصرف واقعی) در هر پله زمانی برای کسر بخش مصرف‌نشده
-        $usedMid    = min($cMid, $buyMid);
-        $usedPeak   = min($cPeak, $buyPeak);
-        $usedLow    = min($cLow, $buyLow);
-        $usedFriday = min($cFriday, $buyFriday);
-
-        return (float) ($usedMid + $usedPeak + $usedLow + $usedFriday);
+        return (float) (
+            min($cMid, $buyMid) +
+            min($cPeak, $buyPeak) +
+            min($cLow, $buyLow) +
+            min($cFriday, $buyFriday)
+        );
     }
 
-    /**
-     * جمع مقادیر بازه‌های زمانی برای انواع مشخصی از خرید
-     */
     protected function sumPeriodsByTypes(array $types): array
     {
         $matching = $this->items->whereIn('type', $types);

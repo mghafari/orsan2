@@ -33,6 +33,8 @@ Route::post('periods/{period}/rates', [PeriodController::class, 'storeRates'])->
 
 Route::get('/', function () {
 
+    return view('dashboard.index');
+
 });
 
 Route::prefix('ajax')->name('ajax.')->group(function () {
@@ -56,15 +58,11 @@ Route::prefix('reports')->name('reports.')->group(function () {
     // ۲. گزارش روند و مقایسه مصرف دوره‌ها
     Route::get('/consum', [BillController::class, 'consum'])->name('consum');
 
-    // ۳. خروجی PDF صورتحساب
-    Route::get('/bill/pdf', [BillController::class, 'exportPdfBill'])->name('bill.pdf');
+    // خروجی PDF صورتحساب
+    Route::get('/bill/pdf', [BillController::class, 'billPdf'])->name('bill.pdf');
 });
 Route::get('customers/{customer}/consumption-periods', [CustomerController::class, 'consumptionPeriods'])
     ->name('customers.consumption-periods');
-
-Route::get('/reports/bill/pdf', [\App\Http\Controllers\Report\BillController::class, 'billPdf'])->name('reports.bill.pdf');
-
-
 
 Route::prefix('procurement-advisor')->name('procurement.')->group(function () {
     Route::get('/', [ProcurementAdvisorController::class, 'index'])->name('index');

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
-use App\Models\CustomerGroup; // اضافه شدن مدل گروه‌ها
+use App\Models\CustomerGroup;
 use Illuminate\Http\Request;
 
 class CustomerController extends Controller
@@ -24,6 +24,11 @@ class CustomerController extends Controller
         // فیلتر سطح ولتاژ
         if ($request->filled('voltage_level')) {
             $query->where('voltage_level', $request->voltage_level);
+        }
+
+        // فیلتر بر اساس ساختار صورتحساب (۱: مجزا، ۲: واحد تجمیعی)
+        if ($request->filled('billing_structure_type')) {
+            $query->where('billing_structure_type', $request->billing_structure_type);
         }
 
         // فیلتر بر اساس گروه انتخابی از منوی کشویی
@@ -50,15 +55,20 @@ class CustomerController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'address' => 'nullable|string',
-            'contracted_demand' => 'nullable|numeric|min:0',
-            'voltage_level' => 'nullable|in:فوق توزیع,متوسط,ضعیف',
-            'meter_number' => 'nullable|string|max:100',
-            'bill_identifier' => 'nullable|string|max:100',
-            'payment_identifier' => 'nullable|string|max:100',
-            'group_ids' => 'nullable|array', // دریافت آرایه گروه‌ها
-            'group_ids.*' => 'exists:customer_groups,id',
+            'name'                   => 'required|string|max:255',
+            'billing_structure_type' => 'required|in:1,2',
+            'address'                => 'nullable|string',
+            'contracted_demand'      => 'nullable|numeric|min:0',
+            'voltage_level'          => 'nullable|in:فوق توزیع,متوسط,ضعیف',
+            'meter_number'           => 'nullable|string|max:100',
+            'bill_identifier'        => 'nullable|string|max:100',
+            'payment_identifier'     => 'nullable|string|max:100',
+            'group_ids'              => 'nullable|array',
+            'group_ids.*'            => 'exists:customer_groups,id',
+        ], [
+            'name.required'                   => 'درج نام مشترک الزامی است.',
+            'billing_structure_type.required' => 'انتخاب ساختار پیش‌فرض صدور صورتحساب الزامی است.',
+            'billing_structure_type.in'       => 'ساختار صدور صورتحساب انتخاب‌شده نامعتبر است.',
         ]);
 
         $customer = Customer::create($validated);
@@ -81,15 +91,20 @@ class CustomerController extends Controller
     public function update(Request $request, Customer $customer)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'address' => 'nullable|string',
-            'contracted_demand' => 'nullable|numeric|min:0',
-            'voltage_level' => 'nullable|in:فوق توزیع,متوسط,ضعیف',
-            'meter_number' => 'nullable|string|max:100',
-            'bill_identifier' => 'nullable|string|max:100',
-            'payment_identifier' => 'nullable|string|max:100',
-            'group_ids' => 'nullable|array',
-            'group_ids.*' => 'exists:customer_groups,id',
+            'name'                   => 'required|string|max:255',
+            'billing_structure_type' => 'required|in:1,2',
+            'address'                => 'nullable|string',
+            'contracted_demand'      => 'nullable|numeric|min:0',
+            'voltage_level'          => 'nullable|in:فوق توزیع,متوسط,ضعیف',
+            'meter_number'           => 'nullable|string|max:100',
+            'bill_identifier'        => 'nullable|string|max:100',
+            'payment_identifier'     => 'nullable|string|max:100',
+            'group_ids'              => 'nullable|array',
+            'group_ids.*'            => 'exists:customer_groups,id',
+        ], [
+            'name.required'                   => 'درج نام مشترک الزامی است.',
+            'billing_structure_type.required' => 'انتخاب ساختار پیش‌فرض صدور صورتحساب الزامی است.',
+            'billing_structure_type.in'       => 'ساختار صدور صورتحساب انتخاب‌شده نامعتبر است.',
         ]);
 
         $customer->update($validated);
@@ -107,12 +122,12 @@ class CustomerController extends Controller
         return redirect()->route('customers.index')
             ->with('success', 'مشترک مورد نظر حذف شد.');
     }
+
     /**
      * واکشی دوره‌های دارای مصرف برای مشترک مشخص‌شده (AJAX)
      */
-    public function consumptionPeriods(\App\Models\Customer $customer)
+    public function consumptionPeriods(Customer $customer)
     {
-        // واکشی رکوردهای مصرف به همراه دوره مربوطه
         $consumptions = $customer->consumptions()
             ->with('period')
             ->orderByDesc('id')

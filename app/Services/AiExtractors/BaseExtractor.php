@@ -15,8 +15,6 @@ abstract class BaseExtractor implements BillExtractorInterface
      */
     protected function matchEntities(array $data, string $requestedBillType = 'energy'): array
     {
-        $billType = $requestedBillType;
-
         // ۱. بررسی پرچم هوش مصنوعی مبنی بر نامعتبر بودن سند
         if (isset($data['is_valid_bill']) && $data['is_valid_bill'] === false) {
             return [
@@ -29,16 +27,32 @@ abstract class BaseExtractor implements BillExtractorInterface
         $rawBillId = $data['bill_identifier'] ?? null;
         $billId = !empty($rawBillId) ? $this->fixAndValidateBillIdentifier($this->normalizeIdentifier($rawBillId)) : null;
 
-        $qualityWarnings = $this->qualityWarnings($data, $billType);
+        // ۲. تشخیص خودکار ساختار صورتحساب (مجزا یا واحد تجمیعی)
+        $structureType = (int) ($data['billing_structure_type'] ?? 1);
+        $billType = $requestedBillType;
 
-        // نوع سند را از نوع انتخاب‌شده در فرم بگیریم؛ پاسخ مدل نباید مسیر پردازش را عوض کند.
+        $officialFin = $data['official_financials'] ?? [];
+        $transitData = $data['transit_data'] ?? [];
+
+        // اگر در قبض انرژی، آیتم یا هزینه ترانزیت مندرج شده باشد -> تبدیل به قبض واحد تجمیعی
+        $hasTransitInEnergy = (!empty($officialFin['transit_cost']) && (float) $this->cleanNumber($officialFin['transit_cost']) > 0)
+            || (!empty($officialFin['transit_rate']) && (float) $this->cleanNumber($officialFin['transit_rate']) > 0)
+            || (!empty($data['transit_cost']) && (float) $this->cleanNumber($data['transit_cost']) > 0);
+
+        if ($hasTransitInEnergy || $requestedBillType === 'unified' || $structureType === 2) {
+            $structureType = 2;
+            $billType = 'unified';
+        }
+
+        $data['billing_structure_type'] = $structureType;
         $data['bill_type'] = $billType;
 
-        // ۲. پاک‌سازی ارقام
+        // ۳. پاک‌سازی ارقام و کنترل کیفیت
         $data = $this->cleanDataRecursive($data);
         $data = $this->auditAndCrossCheckData($data, $billType);
+        $qualityWarnings = $this->qualityWarnings($data, $billType);
 
-        // ۳. بررسی گاردریل ثانویه بر اساس نوع صورتحساب
+        // ۴. بررسی گاردریل ثانویه بر اساس نوع صورتحساب
         if ($billType === 'transit') {
             $transitKwh     = (float) ($data['transit_data']['transit_kwh'] ?? 0);
             $transitPayable = (float) ($data['transit_data']['transit_total_payable'] ?? 0);
@@ -63,7 +77,7 @@ abstract class BaseExtractor implements BillExtractorInterface
             }
         }
 
-        // ۴. تطبیق مشترک صنعتی بر اساس شناسه قبض + جستجوی چندمرحله‌ای
+        // ۵. تطبیق مشترک صنعتی بر اساس شناسه قبض + جستجوی چندمرحله‌ای
         $customerId = null;
         $matchedCustomer = null;
 
@@ -88,7 +102,7 @@ abstract class BaseExtractor implements BillExtractorInterface
                 $matchedCustomer = Customer::where('bill_identifier', 'LIKE', $billId . '%')->first();
             }
 
-            // ه) اگر شناسه طولانی و دارای ارقام نامربوط بود، استخراج بخش ۱۳ رقمی انتها یا ابتدا
+            // ه) اگر شناسه طولانی و دارای ارقام نامربوط بود
             if (!$matchedCustomer && strlen($billId) > 13) {
                 $candidateRight = substr($billId, -13);
                 $candidateLeft  = substr($billId, 0, 13);
@@ -113,7 +127,7 @@ abstract class BaseExtractor implements BillExtractorInterface
             Log::warning(static::class . " Bill Identifier is EMPTY in AI payload!");
         }
 
-        // ۵. استخراج و تطبیق هوشمند دوره صورتحساب (سال و ماه)
+        // ۶. استخراج و تطبیق هوشمند دوره صورتحساب (سال و ماه)
         $year  = $this->parseYear($data['year'] ?? null);
         $month = $this->parseMonth($data['month'] ?? null);
 
@@ -123,7 +137,7 @@ abstract class BaseExtractor implements BillExtractorInterface
             $periodId = $period?->id;
         }
 
-        // ۶. پالایش، تمیزکاری دقیق ارقام و نگاشت نوع خریدها
+        // ۷. پالایش، تمیزکاری دقیق ارقام و نگاشت نوع خریدها
         $rawPurchases = $data['purchases'] ?? $data['contracts'] ?? [];
         if (!empty($rawPurchases) && is_array($rawPurchases)) {
             $filteredPurchases = [];
@@ -131,7 +145,6 @@ abstract class BaseExtractor implements BillExtractorInterface
             foreach ($rawPurchases as $purchase) {
                 $title = trim((string) ($purchase['title'] ?? $purchase['description'] ?? ''));
 
-                // حذف ردیف‌هایی که در واقع خرید نیستند (مثل سطر نیابت یا مصرف کل)
                 if (
                     str_contains($title, 'نیابت') ||
                     str_contains($title, 'تامین شده توسط شرکت') ||
@@ -142,21 +155,18 @@ abstract class BaseExtractor implements BillExtractorInterface
                     continue;
                 }
 
-                // استخراج و تبدیل امن ارقام با پوشش تمام ساختارهای کلید
-                $midUsage = (float) $this->cleanNumber($purchase['mid_usage'] ?? $purchase['mid_use'] ?? $purchase['all_mid_use'] ?? 0);
-                $peakUsage = (float) $this->cleanNumber($purchase['peak_usage'] ?? $purchase['peak_use'] ?? $purchase['all_pik_use'] ?? $purchase['all_peak_use'] ?? 0);
-                $lowUsage = (float) $this->cleanNumber($purchase['low_usage'] ?? $purchase['low_use'] ?? $purchase['all_low_use'] ?? 0);
+                $midUsage    = (float) $this->cleanNumber($purchase['mid_usage'] ?? $purchase['mid_use'] ?? $purchase['all_mid_use'] ?? 0);
+                $peakUsage   = (float) $this->cleanNumber($purchase['peak_usage'] ?? $purchase['peak_use'] ?? $purchase['all_pik_use'] ?? $purchase['all_peak_use'] ?? 0);
+                $lowUsage    = (float) $this->cleanNumber($purchase['low_usage'] ?? $purchase['low_use'] ?? $purchase['all_low_use'] ?? 0);
                 $fridayUsage = (float) $this->cleanNumber($purchase['friday_usage'] ?? $purchase['friday_use'] ?? $purchase['all_friday_use'] ?? 0);
 
                 $sumUsage = $midUsage + $peakUsage + $lowUsage + $fridayUsage;
 
-                // فقط ردیف‌های کاملاً تهی بدون عنوان و بدون رقم حذف می‌شوند
                 if ($sumUsage <= 0 && empty($title)) {
                     continue;
                 }
 
                 $type = match (true) {
-                    // ۱. تفکیک قطعی بورس سبز با کلیدواژه‌های تابلوی سبز و ماده ۱۶ (کد ۳)
                     str_contains($title, 'ماده ۱۶')
                     || str_contains($title, 'ماده 16')
                     || str_contains($title, 'ماده۱۶')
@@ -164,43 +174,34 @@ abstract class BaseExtractor implements BillExtractorInterface
                     || str_contains($title, 'تابلوی سبز')
                     || str_contains($title, 'تابلو سبز')
                     || (str_contains($title, 'بورس') && (str_contains($title, 'سبز') || str_contains($title, 'تجدیدپذیر')))
-                    => Purchase::TYPE_GREEN_BOURSE, // ۳
+                    => Purchase::TYPE_GREEN_BOURSE,
 
-                    // ۲. انرژی تجدیدپذیر غیر تحت مالکیت (کد ۵)
                     str_contains($title, 'غیر تحت مالکیت') || str_contains($title, 'غیر مالکیت')
-                    => Purchase::TYPE_RENEWABLE_NON_OWNED, // ۵
+                    => Purchase::TYPE_RENEWABLE_NON_OWNED,
 
-                    // ۳. انرژی تجدیدپذیر تحت مالکیت سرمایه‌گذار (کد ۴)
                     str_contains($title, 'تحت مالکیت') || str_contains($title, 'احداث') || str_contains($title, 'سرمایه‌گذار')
-                    => Purchase::TYPE_RENEWABLE_INVESTOR, // ۴
+                    => Purchase::TYPE_RENEWABLE_INVESTOR,
 
-                    // ۴. قرارداد دوجانبه (کد ۱)
                     str_contains($title, 'دوجانبه') || str_contains($title, 'دو جانبه')
-                    => Purchase::TYPE_BILATERAL, // ۱
+                    => Purchase::TYPE_BILATERAL,
 
-                    // ۵. طرح قطع‌نشو (کد ۹)
                     str_contains($title, 'قطع')
-                    => Purchase::TYPE_CUT_IMMUNE, // ۹
+                    => Purchase::TYPE_CUT_IMMUNE,
 
-                    // ۶. گواهی صرفه‌جویی (کد ۱۰)
                     str_contains($title, 'صرفه') || str_contains($title, 'گواهی')
-                    => Purchase::TYPE_SAVING_CERTIFICATE, // ۱۰
+                    => Purchase::TYPE_SAVING_CERTIFICATE,
 
-                    // ۷. تابلوی برق آزاد (کد ۶)
                     str_contains($title, 'آزاد')
-                    => Purchase::TYPE_FREE_BOARD, // ۶
+                    => Purchase::TYPE_FREE_BOARD,
 
-                    // ۸. برق تضمینی (کد ۷)
                     str_contains($title, 'تضمینی')
-                    => Purchase::TYPE_GUARANTEED, // ۷
+                    => Purchase::TYPE_GUARANTEED,
 
-                    // ۹. نیروگاه مقیاس کوچک (کد ۸)
                     str_contains($title, 'مقیاس کوچک') || str_contains($title, 'DG')
-                    => Purchase::TYPE_SMALL_SCALE, // ۸
+                    => Purchase::TYPE_SMALL_SCALE,
 
-                    // ۱۰. بورس انرژی عادی/فیزیکی (کد ۲)
                     str_contains($title, 'بورس')
-                    => Purchase::TYPE_BOURSE, // ۲
+                    => Purchase::TYPE_BOURSE,
 
                     default => (int) ($purchase['type'] ?? Purchase::TYPE_BILATERAL),
                 };
@@ -225,27 +226,30 @@ abstract class BaseExtractor implements BillExtractorInterface
             $data['purchases'] = [];
         }
 
-        Log::info(static::class . " Match Result: Customer ID=[{$customerId}], Year=[{$year}], Month=[{$month}] => Period ID=[{$periodId}], Purchases Count=[" . count($data['purchases']) . "]");
+        Log::info(static::class . " Match Result: Customer ID=[{$customerId}], Year=[{$year}], Month=[{$month}] => Period ID=[{$periodId}], Structure=[{$structureType}], Purchases Count=[" . count($data['purchases']) . "]");
 
         return [
-            'success'         => true,
-            'customer_id'     => $customerId,
-            'period_id'       => $periodId,
-            'extracted_year'  => $year,
-            'extracted_month' => $month,
-            'quality_warnings' => $qualityWarnings,
-            'data'            => $data
+            'success'           => true,
+            'customer_id'       => $customerId,
+            'period_id'         => $periodId,
+            'billing_structure' => $structureType,
+            'bill_type'         => $billType,
+            'extracted_year'    => $year,
+            'extracted_month'   => $month,
+            'quality_warnings'  => $qualityWarnings,
+            'data'              => $data
         ];
     }
 
     /**
-     * کنترل‌های غیرتغییردهنده: اختلاف را گزارش می‌کنند و عدد مدل را اصلاح نمی‌کنند.
+     * کنترل‌های غیرتغییردهنده و هشدارهای مغایرت ارقام
      */
     protected function qualityWarnings(array $data, string $billType): array
     {
         $warnings = [];
-        $required = $billType === 'transit'
-            ? [
+
+        if ($billType === 'transit') {
+            $required = [
                 'شناسه قبض' => $data['bill_identifier'] ?? null,
                 'سال صورتحساب' => $data['year'] ?? null,
                 'ماه صورتحساب' => $data['month'] ?? null,
@@ -255,8 +259,9 @@ abstract class BaseExtractor implements BillExtractorInterface
                 'بدهی ترانزیت' => $data['transit_data']['transit_debt'] ?? null,
                 'تعدیلات ترانزیت' => $data['transit_data']['transit_adjustment'] ?? null,
                 'مبلغ قابل پرداخت ترانزیت' => $data['transit_data']['transit_total_payable'] ?? null,
-            ]
-            : [
+            ];
+        } else {
+            $required = [
                 'شناسه قبض' => $data['bill_identifier'] ?? null,
                 'سال صورتحساب' => $data['year'] ?? null,
                 'ماه صورتحساب' => $data['month'] ?? null,
@@ -270,7 +275,12 @@ abstract class BaseExtractor implements BillExtractorInterface
                 'مبلغ قابل پرداخت' => $data['official_financials']['total_payable'] ?? null,
             ];
 
-        if ($billType === 'energy' && !array_key_exists('purchases', $data)) {
+            if ($billType === 'unified' && empty($data['official_financials']['transit_cost'])) {
+                $warnings[] = 'صورتحساب به عنوان قبض واحد تشخیص داده شد اما ردیف هزینه ترانزیت در اقلام مالی خالی است.';
+            }
+        }
+
+        if (($billType === 'energy' || $billType === 'unified') && !array_key_exists('purchases', $data)) {
             $warnings[] = 'فهرست خریدها در پاسخ مدل مشخص نشده است؛ جدول خریدهای قبض را دستی بررسی کنید.';
         }
 
@@ -310,10 +320,6 @@ abstract class BaseExtractor implements BillExtractorInterface
             }
         }
 
-        if (isset($data['bill_type']) && $data['bill_type'] !== $billType) {
-            $warnings[] = 'نوع صورتحساب تشخیص‌داده‌شده با نوع انتخاب‌شده در فرم متفاوت است.';
-        }
-
         return array_values(array_unique($warnings));
     }
 
@@ -322,7 +328,6 @@ abstract class BaseExtractor implements BillExtractorInterface
      */
     protected function auditAndCrossCheckData(array $data, string $billType): array
     {
-        // مبالغ ناقص را حدس نمی‌زنیم و ارقام استخراج‌شده را خودکار مقیاس نمی‌کنیم.
         return $data;
     }
 
@@ -342,9 +347,8 @@ abstract class BaseExtractor implements BillExtractorInterface
             return $data;
         }
 
-        // فیلدهای رشته‌ای متنی یا شناسه‌هایی که نباید عدد ریاضی شوند
         $textKeys = [
-            'title', 'invalid_reason', 'bill_number', 'meter_number',
+            'title', 'description', 'invalid_reason', 'bill_number', 'meter_number',
             'bill_identifier', 'bill_serial', 'bill_type'
         ];
 
@@ -369,11 +373,8 @@ abstract class BaseExtractor implements BillExtractorInterface
         }
 
         $str = trim($this->faToEnDigits((string) $value));
-
-        // تشخیص عدد منفی در حالت‌های مختلف: -500 یا 500- یا (500) یا خط تیره یونیکد
         $isNegative = str_contains($str, '-') || str_contains($str, '−') || (str_starts_with($str, '(') && str_ends_with($str, ')'));
 
-        // حذف کاما، پرانتزها و کاراکترهای متفرقه
         $clean = preg_replace('/[^\d\.]/', '', $str);
 
         if ($clean === '' || !is_numeric($clean)) {
@@ -381,7 +382,6 @@ abstract class BaseExtractor implements BillExtractorInterface
         }
 
         $number = str_contains($clean, '.') ? (float) $clean : (int) $clean;
-
         return $isNegative ? (-1 * abs($number)) : $number;
     }
 
@@ -456,27 +456,25 @@ abstract class BaseExtractor implements BillExtractorInterface
     {
         if ($billType === 'transit') {
             return <<<PROMPT
-شما یک سیستم حسابرسی و ممیزی فوق‌دقیق برای تحلیل «صورتحساب حق‌العمل عبور (ترانزیت) برق» در شبکه برق ایران (شرکت مدیریت شبکه برق ایران و شرکت‌های برق منطقه‌ای/توزیع) هستید.
+شما یک سیستم حسابرسی و ممیزی فوق‌دقیق برای تحلیل «صورتحساب حق‌العمل عبور (ترانزیت) برق» در شبکه برق ایران هستید.
 خروجی شما باید منحصراً یک شیء استاندارد JSON مطابق ساختار زیر باشد و هیچ متن مقدمه یا موخره‌ای نباید در خروجی درج شود:
-اگر مقدار در سند واقعاً صفر است عدد 0 برگردانید؛ اگر ناخوانا، غایب یا نامطمئن است null برگردانید. برای پر کردن فیلد نامطمئن هرگز حدس نزنید. تمام اعداد باید بدون کاما و به صورت عدد خام برگردانده شوند.
+اگر مقدار در سند واقعاً صفر است عدد 0 برگردانید؛ اگر ناخوانا، غایب یا نامطمئن است null برگردانید. تمام اعداد باید بدون کاما و به صورت عدد خام برگردانده شوند.
 
 راهنمای استخراج فیلدهای صورتحساب ترانزیت:
-۱. bill_number: شماره یا سریال صورتحساب ترانزیت (معمولاً در کادر بالای فاکتور).
-۲. transit_kwh: کل حجم انرژی اکتیو ترانزیت‌شده یا مشمول ترانزیت (کیلووات‌ساعت).
-۳. transit_rate: نرخ مصوب حق‌العمل عبور (ترانزیت) به ازای هر کیلووات‌ساعت (ریال/kWh).
-۴. transit_base_price: بهای خالص ترانزیت دوره جاری قبل از مالیات (حاصل ضرب حجم در نرخ ترانزیت).
-۵. transit_tax: مالیات بر ارزش افزوده و عوارض قانونی مندرج در فاکتور ترانزیت (۱۰٪).
-۶. transit_debt: بدهی قبلی، بستانکاری قبلی یا مانده حساب گذشته مندرج در فاکتور ترانزیت (ریال).
-۷. transit_adjustment (بسیار حیاتی):
-   - هرگونه سطر با عناوین: «تعدیلات»، «تعدیل دوره جاری»، «تعدیلات ترانزیت»، «بستانکاری تعدیل»، «بدهی تعدیل» یا مبالغ اصلاحیه فاکتور ترانزیت.
-   - اگر مبلغ تعدیل بستانکاری یا دارای علامت منفی (-) است، آن را با علامت منفی (مثلاً 5000000-) ثبت کنید.
-   - در صورت عدم وجود هرگونه سطر تعدیل، عدد 0 برگردانید.
-۸. transit_total_payable: مبلغ نهایی و کل قابل پرداخت فاکتور ترانزیت (ریال).
+۱. bill_number: شماره یا سریال صورتحساب ترانزیت.
+۲. transit_kwh: کل حجم انرژی اکتیو ترانزیت‌شده (کیلووات‌ساعت).
+۳. transit_rate: نرخ مصوب حق‌العمل عبور (ریال/kWh).
+۴. transit_base_price: بهای خالص ترانزیت قبل از مالیات.
+۵. transit_tax: مالیات و عوارض ترانزیت (۱۰٪).
+۶. transit_debt: بدهی قبلی ترانزیت (ریال).
+۷. transit_adjustment: مبالغ اصلاحیه یا تعدیلات ترانزیت (در صورت بستانکار بودن با علامت منفی).
+۸. transit_total_payable: مبلغ کل قابل پرداخت فاکتور ترانزیت (ریال).
 
 ساختار JSON الزامی خروجی:
 {
   "is_valid_bill": true,
   "invalid_reason": null,
+  "billing_structure_type": 1,
   "bill_type": "transit",
   "bill_identifier": "شناسه قبض یا شناسه پرداخت فاکتور",
   "year": null,
@@ -497,57 +495,31 @@ PROMPT;
 
         return <<<PROMPT
 شما یک ممیز و تحلیل‌گر ارشد قبوض و صورتحساب‌های برق صنعتی (برق منطقه‌ای و توزیع نیروی برق) در ایران هستید.
-وظیفه شما استخراج مو به مو و فوق‌دقیق فیلدها از تصویر سند بدون هیچ‌گونه خطا، حدس زدن ارقام یا تولید توضیحات است. خروجی باید صرفاً یک شیء JSON استاندارد بدون تگ‌های Markdown باشد.
-اگر مقدار در سند واقعاً صفر است عدد 0 برگردانید؛ اگر ناخوانا، غایب یا نامطمئن است null برگردانید. برای پر کردن فیلد نامطمئن هرگز حدس نزنید. تمام اعداد را بدون کاما و به صورت عدد خام استخراج کنید.
+وظیفه شما استخراج مو به مو و فوق‌دقیق فیلدها از تصویر سند و تشخیص ساختار صدور صورتحساب است.
+خروجی باید صرفاً یک شیء JSON استاندارد بدون تگ‌های Markdown باشد. اگر مقداری در سند صفر است 0 و اگر غایب یا ناخواناست null بگذارید.
 
-قوانین حیاتی استخراج اطلاعات پایه:
-۱. شناسه قبض (bill_identifier):
-- شناسه قبض دقیقاً عدد درج‌شده در کادر «شناسه قبض» در بالای قبض است (مثلاً ۱۲۶۹۸۳۸۲۱۲۰۲۹).
-- هرگز شناسه قبض را با «شناسه واریز»، «شماره شبا»، «شماره پرونده» یا «شماره اشتراک» اشتباه نگیرید.
+قوانین تشخیص معماری صدور صورتحساب (بسیار مهم):
+۱. حالت مجزا (billing_structure_type = 1):
+   - سند صرفاً صورتحساب انرژی است و هیچ ردیفی تحت عنوان ترانزیت یا عبور شبکه در جدول اقلام مالی آن وجود ندارد.
+۲. حالت واحد تجمیعی (billing_structure_type = 2):
+   - در جدول اقلام مالی یا بهای خدمات این قبض، سطری با عنوان «هزینه ترانزیت»، «حق‌العمل ترانزیت»، «عبور شبکه» یا «نرخ ترانزیت» درج شده است.
+   - در این صورت، مقدار این ردیف را در official_financials.transit_cost و نرخ آن را در official_financials.transit_rate قرار دهید و billing_structure_type را برابر 2 بگذارید.
 
-۲. ارقام مصرف کل کنتور (Active Energy):
-- ارقام all_mid_use، all_pik_use و all_low_use را منحصراً از ستون یا سطر «مصرف کل» (کل مصرف اکتیو) بردارید.
-- اگر برای جمعه رقمی درج نشده یا ستون جمعه وجود ندارد، all_friday_use را صفر (0) بگذارید.
+قوانین استخراج اطلاعات پایه:
+۱. شناسه قبض (bill_identifier): دقیقاً عدد درج‌شده در کادر «شناسه قبض» در بالای قبض (مثلاً ۱۲۶۹۸۳۸۲۱۲۰۲۹).
+۲. مصرف کل کنتور (Active Energy): ارقام all_mid_use، all_pik_use و all_low_use را منحصراً از سطر یا ستون «مصرف کل» بردارید.
+۳. توان و دیماند: contract_power (قدرت قراردادی kW) و use_power (ماکزیمم دیماند مصرفی kW).
+۴. تعدیلات (adjustment): مبلغ ریالی تعدیلات صورتحساب انرژی (در صورت بستانکار بودن با علامت منفی).
+۵. خریدها (purchases): کلیه معاملات بورس انرژی، بورس سبز، دوجانبه، تضمینی و... را از جدول معاملات خارج از بازار استخراج کنید.
 
-۳. توان و دیماند:
-- contract_power: قدرت قراردادی (kW).
-- use_power: قدرت مصرفی یا ماکزیمم دیماند ثبتی کنتور (kW).
-
-۴. تعدیلات و وضعیت شمول در مالیات:
-- adjustment: مبلغ ریالی تعدیلات صورتحساب انرژی (در صورت منفی یا بستانکار بودن با علامت منفی قید شود).
-- adjustment_type: اگر در متن یا توضیحات قبض قید شده که تعدیلات مشمول مالیات است یا قبل از مالیات محاسبه شده عدد 1، و اگر پس از مالیات و عوارض اضافه شده عدد 0 بگذارید (پیش‌فرض 1).
-
-۵. قوانین استخراج جدول خریدها و معاملات (purchases) - بسیار حیاتی:
-در قبوض برق منطقه‌ای و توزیع، جدول «مابه‌التفاوت اجرای مقررات» یا «معاملات خارج از بازار» معمولاً به دو شکل چاپ می‌شود:
-
-حالت الف) جدول ستونی (بسیار رایج در شرکت‌های برق منطقه‌ای):
-- ستون‌های جدول شامل انواع قرارداد است (مثلاً: «انرژی خریداری شده از بورس»، «خریدهای قانون جهش تولید / ماده ۱۶»، «انرژی خریداری شده از دو جانبه»، «انرژی تامین شده توسط شرکت»، «برق تضمینی» و...).
-- سطرهای جدول شامل بازه‌های مصرفی است («میان‌باری»، «اوج‌بار»، «کم‌باری»).
-- نحوه استخراج در این حالت:
-  ۱. فقط ستون‌هایی را استخراج کنید که مربوط به خرید معامله واقعی هستند و جمع کل ارقام آن‌ها بزرگتر از صفر (> 0) است.
-  ۲. به ازای هر ستون دارای مقدار، دقیقاً «یک آبجکت» در آرایه purchases بسازید.
-  ۳. مقادیر سطرهای میان‌باری، اوج‌بار و کم‌باری همان ستون را در فیلدهای mid_usage، peak_usage و low_usage قرار دهید.
-  ۴. ستون‌های «انرژی تامین شده توسط شرکت»، «مصرف کل»، «مصرف مشمول» یا ستون‌هایی که تمام سطرهای آن‌ها خالی/خط‌تیره است را هرگز به عنوان خرید استخراج نکنید.
-
-حالت ب) جدول سطری:
-- هر سطر یک قرارداد مجزا (دوجانبه، بورس و...) است و ستون‌ها شامل میان‌بار، اوج‌بار و کم‌بار هستند. در این حالت نیز هر سطر معامله معتبر یک آبجکت در purchases خواهد بود.
-
-کدهای نوع قرارداد (type):
-- خرید از بورس سبز / قانون جهش تولید دانش‌بنیان / ماده ۱۶ => عدد 3
-- خرید از بورس انرژی عادی => عدد 2
-- قرارداد دوجانبه => عدد 1
-- انرژی تجدیدپذیر تحت مالکیت سرمایه‌گذار => عدد 4
-- انرژی تجدیدپذیر غیر تحت مالکیت => عدد 5
-- تابلوی برق آزاد => عدد 6
-- برق تضمینی => عدد 7
-- نیروگاه مقیاس کوچک => عدد 8
-- طرح قطع‌نشو => عدد 9
-- گواهی صرفه‌جویی => عدد 10
+کدهای نوع قرارداد در purchases:
+- دوجانبه: 1 | بورس انرژی عادی: 2 | بورس سبز / ماده ۱۶: 3 | تجدیدپذیر مالکیت سرمایه‌گذار: 4 | تجدیدپذیر غیر مالکیت: 5 | تابلوی آزاد: 6 | تضمینی: 7 | مقیاس کوچک: 8 | قطع‌نشو: 9 | گواهی صرفه‌جویی: 10
 
 ساختار JSON الزامی خروجی:
 {
   "is_valid_bill": true,
   "invalid_reason": null,
+  "billing_structure_type": 1,
   "bill_type": "energy",
   "bill_identifier": "شناسه قبض عددی دقیق",
   "bill_serial": "شماره صورتحساب یا سریال",
@@ -563,6 +535,7 @@ PROMPT;
   "reactive_use": null,
   "debt": null,
   "adjustment": null,
+  "transit_adjustment": null,
   "adjustment_type": 1,
   "purchases": [
     {
@@ -585,6 +558,8 @@ PROMPT;
     "difference_price": null,
     "renewable_price": null,
     "fuel_price": null,
+    "transit_cost": null,
+    "transit_rate": null,
     "abonman": null,
     "reactive_price": null,
     "abuse_power_price": null,
@@ -607,13 +582,11 @@ PROMPT;
             return null;
         }
 
-        // ۱. حذف هرگونه کاراکتر غیرعددی
         $digits = preg_replace('/\D/', '', $billId);
         if (empty($digits)) {
             return null;
         }
 
-        // ۲. اگر طول شناسه بیشتر از ۱۳ رقم بود، استخراج کاندیدای ۱۳ یا ۱۲ رقمی
         if (strlen($digits) > 13) {
             $candidate = substr($digits, 0, 13);
             if ($this->isValidTavanirCheckDigit($candidate)) {
@@ -622,13 +595,11 @@ PROMPT;
             $digits = substr($digits, -13);
         }
 
-        // ۳. اگر ۱۲ رقم بود، محاسبه و الحاق رقم کنترل سیزدهم
         if (strlen($digits) === 12) {
             $checkDigit = $this->calculateTavanirCheckDigit($digits);
             return $digits . $checkDigit;
         }
 
-        // ۴. اگر ۱۳ رقم بود و رقم کنترل همخوانی نداشت، اصلاح رقم کنترل پایانی
         if (strlen($digits) === 13) {
             $base = substr($digits, 0, 12);
             $expectedCheckDigit = $this->calculateTavanirCheckDigit($base);
@@ -640,7 +611,6 @@ PROMPT;
 
     /**
      * محاسبه رقم کنترل شناسه قبض با الگوریتم Modulo-11 توانیر
-     * ضرایب وزنی چرخشی: ۲، ۳، ۴، ۵، ۶، ۷ از راست به چپ
      */
     protected function calculateTavanirCheckDigit(string $base12): int
     {

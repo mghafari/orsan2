@@ -8,11 +8,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Consumption extends Model
 {
     use SoftDeletes;
+    // تعریف ساختار صدور صورتحساب
+    public const STRUCTURE_SEPARATE = 1; // دو قبض مجزا (انرژی و ترانزیت)
+    public const STRUCTURE_UNIFIED  = 2; // قبض واحد تجمیعی
 
     protected $fillable = [
         'customer_id',
         'period_id',
         'user_id',
+        'billing_structure_type',
         'all_mid_use',
         'all_pik_use',
         'all_low_use',
@@ -87,5 +91,10 @@ class Consumption extends Model
     public function purchases()
     {
         return $this->hasMany(Purchase::class);
+    }
+    public function isUnifiedBill(): bool
+    {
+        $type = $this->billing_structure_type ?? $this->customer?->billing_structure_type ?? 1;
+        return (int) $type === 2;
     }
 }

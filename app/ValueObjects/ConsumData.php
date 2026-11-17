@@ -6,6 +6,9 @@ use App\Models\Consumption as ConsumptionModel;
 
 class ConsumData
 {
+    public const BILLING_SEPARATE = 1; // صورتحساب انرژی و ترانزیت مجزا
+    public const BILLING_UNIFIED  = 2; // صورتحساب یکجا (تجمیعی)
+
     public function __construct(
         public readonly float $mid,
         public readonly float $peak,
@@ -19,7 +22,17 @@ class ConsumData
         public readonly float $transit_adjustment = 0,
         public readonly float $debt = 0,
         public readonly bool $apply_abuse_penalty = true,
+        public readonly int $billing_structure_type = self::BILLING_SEPARATE,
+        public readonly int $days_count = 30,
     ) {}
+
+    /**
+     * بررسی یکجا (تجمیعی) بودن صورتحساب انرژی و ترانزیت
+     */
+    public function isUnifiedBill(): bool
+    {
+        return $this->billing_structure_type === self::BILLING_UNIFIED;
+    }
 
     /**
      * مجموع مصرف اکتیو در ۴ بازه زمانی
@@ -32,16 +45,20 @@ class ConsumData
     /**
      * میانگین توان مصرفی بر حسب کیلووات
      */
-    public function averageKWhPerHour(int $dayCount): float
+    public function averageKWhPerHour(int $dayCount = 0): float
     {
-        if ($dayCount <= 0) return 0.0;
-        return round(($this->total() / $dayCount) / 24, 3);
+        $days = $dayCount > 0 ? $dayCount : $this->days_count;
+        if ($days <= 0) {
+            return 0.0;
+        }
+
+        return round(($this->total() / $days) / 24, 3);
     }
 
     /**
      * میانگین توان بر حسب مگاوات
      */
-    public function averageMWhPerHour(int $dayCount): float
+    public function averageMWhPerHour(int $dayCount = 0): float
     {
         return $this->averageKWhPerHour($dayCount) / 1000;
     }
@@ -92,19 +109,29 @@ class ConsumData
      */
     public static function fromModel(ConsumptionModel $model): self
     {
+        $billingStructure = $model->billing_structure_type
+            ?? $model->customer?->billing_structure_type
+            ?? self::BILLING_SEPARATE;
+
+        $daysCount = $model->days_count
+            ?? $model->period?->days_count
+            ?? 30;
+
         return new self(
-            mid:                 (float) ($model->all_mid_use ?? 0),
-            peak:                (float) ($model->all_pik_use ?? 0),
-            low:                 (float) ($model->all_low_use ?? 0),
-            friday:              (float) ($model->all_friday_use ?? 0),
-            usePower:            (float) ($model->use_power ?? 0),
-            contractPower:       (float) ($model->contract_power ?? 0),
-            reactive:            (float) ($model->reactive_use ?? 0),
-            adjustment_type:     (int)   ($model->adjustment_type ?? 0),
-            adjustment:          (float) ($model->adjustment ?? 0),
-            transit_adjustment:  (float) ($model->transit_adjustment ?? 0),
-            debt:                (float) ($model->debt ?? 0),
-            apply_abuse_penalty: (bool)  ($model->apply_abuse_penalty ?? true),
+            mid:                    (float) ($model->all_mid_use ?? 0),
+            peak:                   (float) ($model->all_pik_use ?? 0),
+            low:                    (float) ($model->all_low_use ?? 0),
+            friday:                 (float) ($model->all_friday_use ?? 0),
+            usePower:               (float) ($model->use_power ?? 0),
+            contractPower:          (float) ($model->contract_power ?? 0),
+            reactive:               (float) ($model->reactive_use ?? 0),
+            adjustment_type:        (int)   ($model->adjustment_type ?? 0),
+            adjustment:             (float) ($model->adjustment ?? 0),
+            transit_adjustment:     (float) ($model->transit_adjustment ?? 0),
+            debt:                   (float) ($model->debt ?? 0),
+            apply_abuse_penalty:    (bool)  ($model->apply_abuse_penalty ?? true),
+            billing_structure_type: (int)   $billingStructure,
+            days_count:             (int)   $daysCount,
         );
     }
 
@@ -114,37 +141,42 @@ class ConsumData
     public static function fromArray(array $array): self
     {
         return new self(
-            mid:                 (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
-            peak:                (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
-            low:                 (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
-            friday:              (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
-            usePower:            (float) ($array['usePower'] ?? $array['use_power'] ?? 0),
-            contractPower:       (float) ($array['contractPower'] ?? $array['contract_power'] ?? 0),
-            reactive:            (float) ($array['reactive'] ?? $array['reactive_use'] ?? 0),
-            adjustment_type:     (int)   ($array['adjustment_type'] ?? 0),
-            adjustment:          (float) ($array['adjustment'] ?? 0),
-            transit_adjustment:  (float) ($array['transit_adjustment'] ?? 0),
-            debt:                (float) ($array['debt'] ?? 0),
-            apply_abuse_penalty: (bool)  ($array['apply_abuse_penalty'] ?? true),
+            mid:                    (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
+            peak:                   (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
+            low:                    (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
+            friday:                 (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
+            usePower:               (float) ($array['usePower'] ?? $array['use_power'] ?? 0),
+            contractPower:          (float) ($array['contractPower'] ?? $array['contract_power'] ?? 0),
+            reactive:               (float) ($array['reactive'] ?? $array['reactive_use'] ?? 0),
+            adjustment_type:        (int)   ($array['adjustment_type'] ?? 0),
+            adjustment:             (float) ($array['adjustment'] ?? 0),
+            transit_adjustment:     (float) ($array['transit_adjustment'] ?? 0),
+            debt:                   (float) ($array['debt'] ?? 0),
+            apply_abuse_penalty:    (bool)  ($array['apply_abuse_penalty'] ?? true),
+            billing_structure_type: (int)   ($array['billing_structure_type'] ?? self::BILLING_SEPARATE),
+            days_count:             (int)   ($array['days_count'] ?? 30),
         );
     }
 
     public function toArray(): array
     {
         return [
-            'mid'                 => $this->mid,
-            'peak'                => $this->peak,
-            'low'                 => $this->low,
-            'friday'              => $this->friday,
-            'usePower'            => $this->usePower,
-            'contractPower'       => $this->contractPower,
-            'reactive'            => $this->reactive,
-            'total'               => $this->total(),
-            'adjustment_type'     => $this->adjustment_type,
-            'adjustment'          => $this->adjustment,
-            'transit_adjustment'  => $this->transit_adjustment,
-            'debt'                => $this->debt,
-            'apply_abuse_penalty' => $this->apply_abuse_penalty,
+            'mid'                    => $this->mid,
+            'peak'                   => $this->peak,
+            'low'                    => $this->low,
+            'friday'                 => $this->friday,
+            'usePower'               => $this->usePower,
+            'contractPower'          => $this->contractPower,
+            'reactive'               => $this->reactive,
+            'total'                  => $this->total(),
+            'adjustment_type'        => $this->adjustment_type,
+            'adjustment'             => $this->adjustment,
+            'transit_adjustment'     => $this->transit_adjustment,
+            'debt'                   => $this->debt,
+            'apply_abuse_penalty'    => $this->apply_abuse_penalty,
+            'billing_structure_type' => $this->billing_structure_type,
+            'is_unified_bill'        => $this->isUnifiedBill(),
+            'days_count'             => $this->days_count,
         ];
     }
 }

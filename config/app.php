@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'chrome_path' => env('CHROME_PATH'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
