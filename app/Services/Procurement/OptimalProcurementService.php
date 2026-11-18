@@ -62,6 +62,13 @@ class OptimalProcurementService
             'reactive_use'    => (float) ($input['reactive_use'] ?? 0),
             'contract_power'  => $contractPower,
             'use_power'       => $usePower,
+            'apply_abuse_penalty' => filter_var(
+                $input['apply_abuse_penalty'] ?? true,
+                FILTER_VALIDATE_BOOLEAN
+            ),
+            // مشاور همیشه قبض انرژی و ترانزیت را جداگانه شبیه‌سازی می‌کند
+            // تا جمع هزینه همه سناریوها روی یک مبنای واحد باشد.
+            'billing_structure_type' => ConsumData::BILLING_SEPARATE,
             'debt'            => 0,
             'adjustment'      => 0,
             'adjustment_type' => 0,
@@ -654,10 +661,18 @@ class OptimalProcurementService
                 continue;
             }
 
-            $ratePeak   = (float) ($row['peak_rate'] ?? $rate);
-            $rateMid    = (float) ($row['mid_rate'] ?? $rate);
-            $rateLow    = (float) ($row['low_rate'] ?? $rate);
-            $rateFriday = (float) ($row['friday_rate'] ?? $rate);
+            $rateForSlot = static function (string $key) use ($row, $rate): float {
+                $value = $row[$key] ?? null;
+
+                return $value === null || $value === ''
+                    ? $rate
+                    : max(0.0, (float) $value);
+            };
+
+            $ratePeak   = $rateForSlot('peak_rate');
+            $rateMid    = $rateForSlot('mid_rate');
+            $rateLow    = $rateForSlot('low_rate');
+            $rateFriday = $rateForSlot('friday_rate');
 
             $items[] = new PurchaseData(
                 peak:       $peak,
@@ -694,6 +709,8 @@ class OptimalProcurementService
 
     protected function getBillPayableWithTransit(BillResult $bill): float
     {
+        // در مبنای ثابت مشاور، currentPeriodTotal شامل ترانزیت نیست؛
+        // هزینه ترانزیت و مالیاتش همیشه جداگانه به جمع سناریو اضافه می‌شود.
         return (float) $bill->currentPeriodTotal() + (float) $bill->transitPriceWithTax();
     }
 
@@ -743,7 +760,9 @@ class OptimalProcurementService
             $offerRate <= 0 => 'نرخ پیشنهادی برای خرید تجدیدپذیر وارد نشده است (۰ ریال).',
             $neededKwh <= 0 => 'تعهد ماده ۱۶ قبلاً از طریق خریدهای اجباری پوشش داده شده است.',
             $chosenRen['total_kwh'] > 0 => "خرید به صرفه است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال) از مجموع معافیت جریمه ماده ۱۶، سوخت نیروگاهی و مابه‌التفاوت کمتر است.",
-            default => "عدم خرید به صرفه‌تر است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال) بالاتر از سقف صرفه‌جویی در صورتحساب (" . number_format($approxBenefit) . " ریال) است."
+            default => $offerRate > $approxBenefit
+                ? "عدم خرید در برآورد اولیه منطقی است: نرخ پیشنهادی (" . number_format($offerRate) . " ریال/kWh) از صرفه‌جویی تقریبی هر kWh (" . number_format($approxBenefit) . " ریال) بیشتر است. تصمیم نهایی با مقایسه هزینه کل سناریوها انجام می‌شود."
+                : "با اینکه نرخ پیشنهادی (" . number_format($offerRate) . " ریال/kWh) از صرفه‌جویی تقریبی هر kWh (" . number_format($approxBenefit) . " ریال) کمتر است، مقایسه نهایی هزینه کل، سناریوی بدون خرید تجدیدپذیر را کم‌هزینه‌تر تشخیص داده است."
         };
 
         return array_merge($chosenRen, [

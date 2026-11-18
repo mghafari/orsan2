@@ -79,6 +79,7 @@ class ProcurementAdvisorController extends Controller
                 'reactive_use'   => (float) $existingConsumption->reactive_use,
                 'contract_power' => (float) $existingConsumption->contract_power,
                 'use_power'      => (float) $existingConsumption->use_power,
+                'apply_abuse_penalty' => (bool) $existingConsumption->apply_abuse_penalty,
             ] : null,
             'existing_purchases' => $existingConsumption ? $existingConsumption->purchases->map(fn($p) => [
                 'type'         => $p->type,
@@ -107,6 +108,7 @@ class ProcurementAdvisorController extends Controller
             'contract_power' => 'nullable|numeric|min:0',
             'use_power'      => 'nullable|numeric|min:0',
             'reactive_use'   => 'nullable|numeric|min:0',
+            'apply_abuse_penalty' => 'nullable|boolean',
 
             'daily_hours.mid'    => 'required|numeric|min:0|max:24',
             'daily_hours.peak'   => 'required|numeric|min:0|max:24',

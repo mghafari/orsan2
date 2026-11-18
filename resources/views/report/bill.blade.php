@@ -68,14 +68,17 @@
 
         @if(isset($bill) && $bill)
             @php
-                $grandTotalCost       = $bill->totalPrice() + $profit->totalCost();
+                // هماهنگ با جدول آنالیز: فقط هزینه جاری و سبد خرید، بدون بدهی/تعدیلات.
+                $grandTotalCost       = array_sum($costPerKw->getAllCosts());
                 $totalProfitVal       = $profit->totalProfit();
                 $profitPercent        = $profit->totalBenefitPercent();
                 $effectiveRate        = $costPerKw->cost();
                 $hasRenewable         = ($bill->purchases && $bill->purchases->renewable()->total() > 0);
 
                 // داده‌های سناریوی مالی (با بورس در برابر بدون بورس)
-                $costWithoutPurchases = $grandTotalCost + max(0, $totalProfitVal);
+                $baseBillWithoutPurchases = $profit->billWithoutAnyPurchase();
+                $costWithoutPurchases = $baseBillWithoutPurchases->currentPeriodTotal()
+                    + ($bill->isUnifiedBill() ? 0 : $costPerKw->getTransitCostWithTax());
             @endphp
 
             {{-- ۲. کارت‌های خلاصه مدیریتی (KPIs با ارقام درشت و فارسی) --}}
@@ -85,7 +88,7 @@
                     <div class="card custom-card border-0 shadow-sm h-100 border-start border-4 border-primary">
                         <div class="card-body p-3 d-flex align-items-center justify-content-between">
                             <div>
-                                <span class="text-muted fs-13 fw-semibold d-block mb-1">کل هزینه سبد انرژی (قبض + بورس + ترانزیت)</span>
+                                <span class="text-muted fs-13 fw-semibold d-block mb-1">کل هزینه جاری سبد انرژی (قبض + همه خریدها + ترانزیت)</span>
                                 <h3 class="fw-bolder text-dark mb-0 fs-28">
                                     {{ $toFa($grandTotalCost) }} <span class="fs-13 fw-normal text-muted">ریال</span>
                                 </h3>
@@ -277,7 +280,7 @@
                         },
                         colors: ['#1a4d2e', '#c5221f'],
                         xaxis: {
-                            categories: ['سناریوی فعلی (با خرید بورس و دوجانبه)', 'سناریوی بدون خرید (۱۰۰٪ تعرفه شبکه)'],
+                            categories: ['سناریوی فعلی (با خریدهای ثبت‌شده)', 'سناریوی بدون خرید (۱۰۰٪ تعرفه شبکه)'],
                             labels: {
                                 style: {
                                     fontSize: '13px',

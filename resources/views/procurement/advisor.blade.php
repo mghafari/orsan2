@@ -83,6 +83,263 @@
         .kpi-metric.brown {
             border-right-color: var(--brand-brown);
         }
+        .kpi-metric.consumption {
+            border-right-color: #27856f;
+            background: linear-gradient(145deg, #fff 35%, #f2faf7 100%);
+        }
+        .consumption-reading-grid {
+            display: grid;
+            grid-template-columns: 1.2fr .8fr;
+            gap: 8px;
+            margin-top: 9px;
+        }
+        .consumption-reading {
+            min-width: 0;
+            padding: 8px 9px;
+            border: 1px solid #e1eee8;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, .82);
+        }
+        .consumption-reading-label {
+            display: block;
+            margin-bottom: 4px;
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .consumption-reading-value {
+            color: #1a644e;
+            font-size: 17px;
+            font-weight: 900;
+            line-height: 1.25;
+        }
+        .consumption-reading-unit {
+            margin-inline-start: 3px;
+            color: #64748b;
+            font-size: 9px;
+            font-weight: 700;
+        }
+        .consumption-reading-note {
+            color: #7b8a84;
+            font-size: 9px;
+        }
+
+        /* بخش برجسته برنامه پیشنهادی خرید */
+        .procurement-plan-card {
+            overflow: hidden;
+            border-color: #c9dfd0;
+            border-radius: 14px;
+            box-shadow: 0 12px 30px rgba(26, 77, 46, .10);
+            background: linear-gradient(180deg, #fff 0%, #fbfdfb 100%);
+        }
+        .procurement-plan-card .pro-card-header {
+            padding: 16px 20px;
+            background: linear-gradient(105deg, #edf6f0 0%, #f8fbf9 72%);
+            border-bottom-color: #d7e8dc;
+        }
+        .plan-heading {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .plan-index-badge {
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 13px;
+            color: #fff;
+            font-size: 18px;
+            background: linear-gradient(145deg, #1a4d2e, #32815a);
+            box-shadow: 0 5px 12px rgba(26, 77, 46, .20);
+        }
+        .plan-eyebrow {
+            color: #568064;
+            font-size: 10px;
+            font-weight: 800;
+            margin-bottom: 3px;
+            letter-spacing: .1px;
+        }
+        .procurement-plan-card .pro-card-title {
+            font-size: 15px;
+        }
+        .plan-status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex: 0 0 auto;
+            padding: 7px 11px;
+            border: 1px solid #c9dfd0;
+            border-radius: 999px;
+            color: var(--brand-green);
+            background: #fff;
+            font-size: 11px;
+            font-weight: 800;
+        }
+        .plan-reason {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin: 14px 16px 0;
+            padding: 10px 12px;
+            border: 1px solid #f0dfbe;
+            border-radius: 9px;
+            color: #765329;
+            background: #fffaf1;
+            font-size: 11px;
+            line-height: 1.8;
+        }
+        .plan-reason i {
+            margin-top: 2px;
+            color: #bd8737;
+            font-size: 15px;
+        }
+        .plan-overview {
+            padding: 14px 16px 4px;
+        }
+        .plan-channel-card {
+            height: 100%;
+            padding: 12px 13px;
+            border: 1px solid #e5eaf0;
+            border-right: 4px solid var(--channel-color, var(--brand-green));
+            border-radius: 11px;
+            background: #fff;
+            transition: transform .18s ease, box-shadow .18s ease;
+        }
+        .plan-channel-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 18px rgba(15, 23, 42, .08);
+        }
+        .plan-channel-card.renewable { --channel-color: #21845a; --channel-soft: #e9f5ed; }
+        .plan-channel-card.flat { --channel-color: #a66a2d; --channel-soft: #fbf1e7; }
+        .plan-channel-card.slot { --channel-color: #3975bd; --channel-soft: #edf4fc; }
+        .plan-channel-top,
+        .plan-channel-cost {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .plan-channel-name {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #334155;
+            font-size: 11px;
+            font-weight: 800;
+        }
+        .plan-channel-icon {
+            width: 27px;
+            height: 27px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            color: var(--channel-color);
+            background: var(--channel-soft);
+            font-size: 15px;
+        }
+        .plan-share {
+            padding: 3px 7px;
+            border-radius: 999px;
+            color: var(--channel-color);
+            background: var(--channel-soft);
+            font-size: 10px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+        .plan-channel-quantity {
+            margin: 10px 0 8px;
+            color: var(--channel-color);
+            font-size: 19px;
+            font-weight: 900;
+            line-height: 1.25;
+        }
+        .plan-channel-quantity small {
+            font-size: 10px;
+            font-weight: 700;
+        }
+        .plan-channel-power {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin: -2px 0 9px;
+            color: #64748b;
+            font-size: 10px;
+        }
+        .plan-channel-power i { color: var(--channel-color); font-size: 13px; }
+        .plan-channel-power strong { color: var(--channel-color); font-size: 11px; }
+        .plan-channel-cost {
+            padding-top: 8px;
+            border-top: 1px dashed #e5eaf0;
+            color: #64748b;
+            font-size: 10px;
+        }
+        .plan-channel-cost strong {
+            color: #263548;
+            font-size: 11px;
+        }
+        .plan-table-wrap {
+            padding: 10px 16px 16px;
+        }
+        .plan-table {
+            min-width: 1120px;
+            border-color: #e2e9e4 !important;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .plan-table thead th {
+            color: #fff !important;
+            background: #214f34 !important;
+            border-color: #356849 !important;
+            border-bottom: 0 !important;
+            padding-top: 12px;
+            padding-bottom: 12px;
+        }
+        .plan-table tbody tr {
+            transition: background-color .15s ease;
+        }
+        .plan-table tbody tr:hover { background: #f5faf6; }
+        .plan-table tbody tr.plan-row-renewable { background: #f4faf5; }
+        .plan-table tbody tr.plan-row-flat { background: #fffbf6; }
+        .plan-table tbody tr.plan-row-slot { background: #f6f9fd; }
+        .plan-row-renewable .plan-channel-icon { --channel-color: #21845a; --channel-soft: #e9f5ed; }
+        .plan-row-flat .plan-channel-icon { --channel-color: #a66a2d; --channel-soft: #fbf1e7; }
+        .plan-row-slot .plan-channel-icon { --channel-color: #3975bd; --channel-soft: #edf4fc; }
+        .plan-table tbody td { padding-top: 13px; padding-bottom: 13px; }
+        .plan-table tfoot td {
+            padding-top: 13px;
+            padding-bottom: 13px;
+            color: #173f28;
+            background: #eaf4ed;
+            border-top: 2px solid #9fc6aa;
+        }
+        .plan-channel-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .plan-channel-label .plan-channel-icon { flex: 0 0 27px; }
+        .plan-rate-chip {
+            display: inline-block;
+            margin-top: 5px;
+            padding: 2px 6px;
+            border-radius: 5px;
+            color: #526174;
+            background: rgba(255,255,255,.8);
+            font-size: 9px;
+        }
+        @media (max-width: 767.98px) {
+            .procurement-plan-card .pro-card-header { align-items: flex-start; padding: 13px; }
+            .plan-index-badge { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+            .procurement-plan-card .pro-card-title { font-size: 12.5px; line-height: 1.7; }
+            .plan-status-badge { display: none; }
+            .plan-overview { padding: 11px 11px 2px; }
+            .plan-table-wrap { padding: 9px 11px 12px; }
+        }
 
         /* ناوبری تب‌ها */
         .nav-pro-tabs {
@@ -185,6 +442,8 @@
     <div class="collapse {{ isset($result) ? '' : 'show' }}" id="inputFormCollapse">
         <form action="{{ route('procurement.optimize') }}" method="POST" id="advisor-form">
             @csrf
+            <input type="hidden" name="apply_abuse_penalty" id="apply_abuse_penalty"
+                   value="{{ old('apply_abuse_penalty', $validated['apply_abuse_penalty'] ?? true) ? 1 : 0 }}">
 
             {{-- سکشن ۱: مشترک، دوره و ساعات شبانه‌روز --}}
             <div class="pro-card">
@@ -396,7 +655,17 @@
                     <div id="existing-purchases-container">
                         @if(!empty($validated['existing_purchases']))
                             @foreach($validated['existing_purchases'] as $idx => $ep)
+                                @php
+                                    $basePurchaseRate = (float) ($ep['rate'] ?? 0);
+                                    if ($basePurchaseRate <= 0) {
+                                        $basePurchaseRate = (float) ($ep['mid_rate'] ?? 0);
+                                    }
+                                @endphp
                                 <div class="row g-2 align-items-end mb-2 pb-2 border-bottom existing-purchase-row" data-index="{{ $idx }}">
+                                    <input type="hidden" name="existing_purchases[{{ $idx }}][mid_rate]" class="slot-rate-hidden" value="{{ $ep['mid_rate'] ?? $basePurchaseRate }}">
+                                    <input type="hidden" name="existing_purchases[{{ $idx }}][peak_rate]" class="slot-rate-hidden" value="{{ $ep['peak_rate'] ?? $basePurchaseRate }}">
+                                    <input type="hidden" name="existing_purchases[{{ $idx }}][low_rate]" class="slot-rate-hidden" value="{{ $ep['low_rate'] ?? $basePurchaseRate }}">
+                                    <input type="hidden" name="existing_purchases[{{ $idx }}][friday_rate]" class="slot-rate-hidden" value="{{ $ep['friday_rate'] ?? $basePurchaseRate }}">
                                     <div class="col-md-2">
                                         <label class="form-label fs-11 text-muted mb-1">نوع خرید</label>
                                         <select name="existing_purchases[{{ $idx }}][type]" class="form-select form-select-sm">
@@ -423,7 +692,7 @@
                                     </div>
                                     <div class="col-md-1">
                                         <label class="form-label fs-11 text-muted mb-1">نرخ</label>
-                                        <input type="text" name="existing_purchases[{{ $idx }}][rate]" class="form-control form-control-sm num-format text-center" value="{{ number_format($ep['rate'] ?? 0) }}">
+                                        <input type="text" name="existing_purchases[{{ $idx }}][rate]" class="form-control form-control-sm num-format text-center existing-base-rate" value="{{ number_format($basePurchaseRate) }}">
                                     </div>
                                     <div class="col-md-1">
                                         <button type="button" class="btn btn-sm btn-outline-danger w-100 btn-remove-existing"><i class="ri-delete-bin-line"></i></button>
@@ -487,6 +756,8 @@
             $baseBill = $result['baseline_bill'];
 
             $totalGrossKwh = collect($result['slot_balance'])->sum('gross_consumption');
+            $totalPeriodHours = (float) collect($result['applied_hours'] ?? [])->sum();
+            $averageCustomerKw = $totalPeriodHours > 0 ? round($totalGrossKwh / $totalPeriodHours, 1) : 0;
 
             // ۱. نرخ تمام‌شده هر کیلووات‌ساعت (فقط صورتحساب برق)
             $baseBillPerKwh = $totalGrossKwh > 0 ? round($baseBill->currentPeriodTotal() / $totalGrossKwh) : 0;
@@ -513,7 +784,6 @@
             <div class="d-flex align-items-center gap-3">
                 <span class="fw-bold fs-14" style="color: var(--brand-green);">{{ $customer->name }}</span>
                 <span class="badge bg-white text-dark border">دوره: {{ $period->month_name ?? $period->name }} {{ $period->year }}</span>
-                <span class="badge bg-white text-dark border num-cell">مصرف کل: {{ number_format($totalGrossKwh) }} kWh</span>
             </div>
             <div class="fs-13 fw-bold" style="color: var(--brand-brown);">
                 بهای تمام‌شده هر کیلووات‌ساعت: از <span class="num-cell text-danger">{{ number_format($baseTotalPerKwh) }}</span> به <span class="num-cell text-success">{{ number_format($optTotalPerKwh) }} ریال</span> کاهش یافت.
@@ -539,9 +809,31 @@
             {{-- ویوی ۱: جزئیات سبد خرید و تحلیل سود --}}
             {{-- ======================================================================= --}}
             <div class="tab-pane fade show active" id="view-procurement-details">
-                {{-- ۴ کارت اصلی شاخص‌های مالی + نرخ هر کیلووات‌ساعت --}}
+                {{-- شاخص‌های مالی و مصرف مشترک --}}
                 <div class="row g-3 mb-4">
-                    <div class="col-xl-3 col-md-6">
+                    <div class="col-xl col-md-6">
+                        <div class="kpi-metric consumption">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="text-muted fs-11 fw-bold">مصرف کل مشترک</span>
+                                <i class="ri-flashlight-line fs-18" style="color:#27856f"></i>
+                            </div>
+                            <div class="consumption-reading-grid">
+                                <div class="consumption-reading">
+                                    <span class="consumption-reading-label">انرژی دوره</span>
+                                    <strong class="consumption-reading-value num-cell">{{ number_format($totalGrossKwh) }}</strong>
+                                    <span class="consumption-reading-unit">kWh</span>
+                                </div>
+                                <div class="consumption-reading">
+                                    <span class="consumption-reading-label">توان میانگین</span>
+                                    <strong class="consumption-reading-value num-cell">{{ number_format($averageCustomerKw, 1) }}</strong>
+                                    <span class="consumption-reading-unit">kW</span>
+                                </div>
+                            </div>
+                            <div class="consumption-reading-note mt-2">توان میانگین = انرژی مصرفی ÷ کل ساعات دوره</div>
+                        </div>
+                    </div>
+
+                    <div class="col-xl col-md-6">
                         <div class="kpi-metric">
                             <span class="text-muted fs-11 d-block mb-1">سود خالص حاصل از سبد بهینه</span>
                             <h4 class="fw-bold mb-1" style="color: var(--brand-green);">
@@ -554,7 +846,7 @@
                         </div>
                     </div>
 
-                    <div class="col-xl-3 col-md-6">
+                    <div class="col-xl col-md-6">
                         <div class="kpi-metric brown">
                             <span class="text-muted fs-11 d-block mb-1">بهای تمام‌شده هر کیلووات‌ساعت (خرید + قبض)</span>
                             <div class="d-flex align-items-baseline gap-2 mb-1">
@@ -568,7 +860,7 @@
                         </div>
                     </div>
 
-                    <div class="col-xl-3 col-md-6">
+                    <div class="col-xl col-md-6">
                         <div class="kpi-metric">
                             <span class="text-muted fs-11 d-block mb-1">جمع هزینه خرید برق + قبض شبیه‌سازی‌شده</span>
                             <h4 class="fw-bold text-dark mb-1">
@@ -581,7 +873,7 @@
                         </div>
                     </div>
 
-                    <div class="col-xl-3 col-md-6">
+                    <div class="col-xl col-md-6">
                         <div class="kpi-metric brown">
                             <span class="text-muted fs-11 d-block mb-1">تفکیک پرداخت در سبد بهینه</span>
                             @php
@@ -607,90 +899,162 @@
                     </div>
                 </div>
 
-                {{-- جدول ۱: میزان خرید بهینه به تفکیک هر کانال --}}
-                <div class="pro-card">
+                {{-- جدول ۱: برنامه خرید بهینه؛ خلاصه کانال‌ها + ریزجدول --}}
+                @php
+                    $planRenewableKwh = (float) ($plan['renewable']['total_kwh'] ?? 0);
+                    $planFlatKwh      = (float) ($plan['flat']['total_kwh'] ?? 0);
+                    $planSlotKwh      = (float) ($plan['slot']['total_kwh'] ?? 0);
+                    $planTotalKwh     = $planRenewableKwh + $planFlatKwh + $planSlotKwh;
+                    $planHours        = $result['applied_hours'] ?? [];
+                    $averagePowerForChannel = static function (array $slotKwh) use ($planHours): float {
+                        $totalKwh = 0.0;
+                        $activeHours = 0.0;
+
+                        foreach (['mid', 'peak', 'low', 'friday'] as $slot) {
+                            $kwh = (float) ($slotKwh[$slot] ?? 0);
+                            if ($kwh <= 0) {
+                                continue;
+                            }
+
+                            $totalKwh += $kwh;
+                            $activeHours += (float) ($planHours[$slot] ?? 0);
+                        }
+
+                        return $activeHours > 0 ? round($totalKwh / $activeHours, 1) : 0.0;
+                    };
+                    $planRenewableKw = $averagePowerForChannel($plan['renewable']['slots'] ?? []);
+                    $planFlatKw      = $averagePowerForChannel($plan['flat']['slots'] ?? []);
+                    $planSlotKw      = $averagePowerForChannel($plan['slot']['slots'] ?? []);
+                    $renewableShare   = $planTotalKwh > 0 ? round(($planRenewableKwh / $planTotalKwh) * 100, 1) : 0;
+                    $flatShare        = $planTotalKwh > 0 ? round(($planFlatKwh / $planTotalKwh) * 100, 1) : 0;
+                    $slotShare        = $planTotalKwh > 0 ? round(($planSlotKwh / $planTotalKwh) * 100, 1) : 0;
+                    $activePlanChannels = (int) ($planRenewableKwh > 0) + (int) ($planFlatKwh > 0) + (int) ($planSlotKwh > 0);
+                @endphp
+                <div class="pro-card procurement-plan-card">
                     <div class="pro-card-header">
-                        <h6 class="pro-card-title">جدول ۱: برنامه بهینه خرید به تفکیک کانال‌ها (ثابت، بازه‌ای و تجدیدپذیر)</h6>
-                        <span class="fs-11 text-muted">{{ $plan['renewable']['reason'] }}</span>
+                        <div class="plan-heading">
+                            <span class="plan-index-badge"><i class="ri-route-line"></i></span>
+                            <div>
+                                <div class="plan-eyebrow">سبد پیشنهادی خرید برق</div>
+                                <h6 class="pro-card-title">جدول ۱: برنامه بهینه خرید به تفکیک کانال‌ها</h6>
+                            </div>
+                        </div>
+                        <span class="plan-status-badge"><i class="ri-sparkling-2-line"></i> پیشنهاد موتور بهینه‌سازی</span>
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-bordered table-pro text-center" dir="rtl">
-                            <thead>
-                            <tr>
-                                <th class="text-start ps-3">کانال خرید</th>
-                                <th>توان پایه (kW)</th>
-                                <th>میان‌باری (kWh)</th>
-                                <th>اوج‌بار (kWh)</th>
-                                <th>کم‌باری (kWh)</th>
-                                <th>اوج جمعه (kWh)</th>
-                                <th>مجموع خرید (kWh)</th>
-                                <th>نرخ واحد (ریال)</th>
-                                <th>مبلغ کل خرید (ریال)</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            <tr>
-                                <td class="text-start ps-3 fw-bold" style="color: var(--brand-green);">۱. تجدیدپذیر (ماده ۱۶)</td>
-                                <td class="num-cell fw-bold" style="color: var(--brand-green);">
-                                    {{ ($plan['renewable']['power_kw'] ?? 0) > 0 ? number_format($plan['renewable']['power_kw'], 1) : '-' }}
-                                </td>
-                                <td class="num-cell">{{ number_format($plan['renewable']['slots']['mid']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['renewable']['slots']['peak']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['renewable']['slots']['low']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['renewable']['slots']['friday']) }}</td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['renewable']['total_kwh']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['renewable']['rate']) }}</td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['renewable']['cost']) }}</td>
-                            </tr>
-                            <tr>
-                                <td class="text-start ps-3 fw-bold">
-                                    ۲. بار ثابت (Flat Load)
-                                    <span class="badge bg-light text-muted border ms-1 fw-normal">{{ $plan['flat']['include_friday'] ? 'شامل جمعه' : 'جمعه صفر' }}</span>
-                                </td>
-                                <td class="num-cell fw-bold" style="color: var(--brand-brown);">{{ number_format($plan['flat']['power_kw'], 1) }}</td>
-                                <td class="num-cell">{{ number_format($plan['flat']['slots']['mid']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['flat']['slots']['peak']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['flat']['slots']['low']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['flat']['slots']['friday']) }}</td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['flat']['total_kwh']) }}</td>
-                                <td class="num-cell">{{ number_format($plan['flat']['rate']) }}</td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['flat']['cost']) }}</td>
-                            </tr>
-                            <tr>
-                                <td class="text-start ps-3 fw-bold">۳. بار بازه‌ای (Slot Load)</td>
-                                <td class="text-muted fs-11">متغیر بازه‌ای</td>
-                                <td class="num-cell">
-                                    <strong>{{ number_format($plan['slot']['slots']['mid']) }}</strong>
-                                    <div class="fs-10 text-muted">نرخ: {{ number_format($plan['slot']['rates']['mid']) }}</div>
-                                </td>
-                                <td class="num-cell">
-                                    <strong>{{ number_format($plan['slot']['slots']['peak']) }}</strong>
-                                    <div class="fs-10 text-muted">نرخ: {{ number_format($plan['slot']['rates']['peak']) }}</div>
-                                </td>
-                                <td class="num-cell">
-                                    <strong>{{ number_format($plan['slot']['slots']['low']) }}</strong>
-                                    <div class="fs-10 text-muted">نرخ: {{ number_format($plan['slot']['rates']['low']) }}</div>
-                                </td>
-                                <td class="num-cell">
-                                    <strong>{{ number_format($plan['slot']['slots']['friday']) }}</strong>
-                                    <div class="fs-10 text-muted">نرخ: {{ number_format($plan['slot']['rates']['friday']) }}</div>
-                                </td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['slot']['total_kwh']) }}</td>
-                                <td class="text-muted fs-11">طبق بازه</td>
-                                <td class="num-cell fw-bold">{{ number_format($plan['slot']['cost']) }}</td>
-                            </tr>
-                            </tbody>
-                            <tfoot class="table-light fw-bold">
-                            <tr>
-                                <td colspan="6" class="text-start ps-3">مجموع کل سبد خرید پیشنهادی</td>
-                                <td class="num-cell" style="color: var(--brand-green);">
-                                    {{ number_format($plan['renewable']['total_kwh'] + $plan['flat']['total_kwh'] + $plan['slot']['total_kwh']) }} kWh
-                                </td>
-                                <td>-</td>
-                                <td class="num-cell" style="color: var(--brand-green);">{{ number_format($fin['total_new_purchase_cost']) }} ریال</td>
-                            </tr>
-                            </tfoot>
-                        </table>
+
+                    <div class="plan-reason">
+                        <i class="ri-lightbulb-flash-line"></i>
+                        <span><strong>منطق پیشنهاد:</strong> {{ $plan['renewable']['reason'] }}</span>
+                    </div>
+
+                    <div class="plan-overview">
+                        <div class="row g-3">
+                            <div class="col-lg-4 col-md-6">
+                                <div class="plan-channel-card renewable">
+                                    <div class="plan-channel-top">
+                                        <span class="plan-channel-name"><span class="plan-channel-icon"><i class="ri-leaf-line"></i></span> تجدیدپذیر · ماده ۱۶</span>
+                                        <span class="plan-share">{{ number_format($renewableShare, 1) }}٪ از سبد</span>
+                                    </div>
+                                    <div class="plan-channel-quantity num-cell">{{ number_format($planRenewableKwh) }} <small>kWh</small></div>
+                                    <div class="plan-channel-power"><i class="ri-pulse-line"></i> توان میانگین در بازه‌های خرید: <strong class="num-cell">{{ number_format($planRenewableKw, 1) }} kW</strong></div>
+                                    <div class="plan-channel-cost"><span>مبلغ برآوردی</span><strong class="num-cell">{{ number_format($plan['renewable']['cost'] ?? 0) }} ریال</strong></div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4 col-md-6">
+                                <div class="plan-channel-card flat">
+                                    <div class="plan-channel-top">
+                                        <span class="plan-channel-name"><span class="plan-channel-icon"><i class="ri-flashlight-line"></i></span> بار ثابت</span>
+                                        <span class="plan-share">{{ number_format($flatShare, 1) }}٪ از سبد</span>
+                                    </div>
+                                    <div class="plan-channel-quantity num-cell">{{ number_format($planFlatKwh) }} <small>kWh</small></div>
+                                    <div class="plan-channel-power"><i class="ri-pulse-line"></i> توان میانگین در بازه‌های خرید: <strong class="num-cell">{{ number_format($planFlatKw, 1) }} kW</strong></div>
+                                    <div class="plan-channel-cost"><span>مبلغ برآوردی</span><strong class="num-cell">{{ number_format($plan['flat']['cost'] ?? 0) }} ریال</strong></div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4 col-md-6">
+                                <div class="plan-channel-card slot">
+                                    <div class="plan-channel-top">
+                                        <span class="plan-channel-name"><span class="plan-channel-icon"><i class="ri-time-line"></i></span> بار بازه‌ای</span>
+                                        <span class="plan-share">{{ number_format($slotShare, 1) }}٪ از سبد</span>
+                                    </div>
+                                    <div class="plan-channel-quantity num-cell">{{ number_format($planSlotKwh) }} <small>kWh</small></div>
+                                    <div class="plan-channel-power"><i class="ri-pulse-line"></i> توان میانگین در بازه‌های خرید: <strong class="num-cell">{{ number_format($planSlotKw, 1) }} kW</strong></div>
+                                    <div class="plan-channel-cost"><span>مبلغ برآوردی</span><strong class="num-cell">{{ number_format($plan['slot']['cost'] ?? 0) }} ریال</strong></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="plan-table-wrap">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-pro plan-table text-center" dir="rtl">
+                                <thead>
+                                <tr>
+                                    <th class="text-start ps-3">کانال خرید</th>
+                                    <th>توان پایه (kW)</th>
+                                    <th>میان‌باری (kWh)</th>
+                                    <th>اوج‌بار (kWh)</th>
+                                    <th>کم‌باری (kWh)</th>
+                                    <th>اوج جمعه (kWh)</th>
+                                    <th>مجموع خرید (kWh)</th>
+                                    <th>نرخ واحد (ریال)</th>
+                                    <th>مبلغ کل خرید (ریال)</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr class="plan-row-renewable">
+                                    <td class="text-start ps-3 fw-bold">
+                                        <span class="plan-channel-label" style="color:#21845a"><span class="plan-channel-icon renewable"><i class="ri-leaf-line"></i></span> تجدیدپذیر</span>
+                                        <small class="d-block text-muted mt-1 ps-1">تامین سهم ماده ۱۶</small>
+                                    </td>
+                                    <td class="num-cell fw-bold" style="color:#21845a">{{ ($plan['renewable']['power_kw'] ?? 0) > 0 ? number_format($plan['renewable']['power_kw'], 1) : '—' }}</td>
+                                    <td class="num-cell">{{ number_format($plan['renewable']['slots']['mid'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['renewable']['slots']['peak'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['renewable']['slots']['low'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['renewable']['slots']['friday'] ?? 0) }}</td>
+                                    <td class="num-cell fw-bold">{{ number_format($planRenewableKwh) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['renewable']['rate'] ?? 0) }}</td>
+                                    <td class="num-cell fw-bold" style="color:#21845a">{{ number_format($plan['renewable']['cost'] ?? 0) }}</td>
+                                </tr>
+                                <tr class="plan-row-flat">
+                                    <td class="text-start ps-3 fw-bold">
+                                        <span class="plan-channel-label" style="color:#a66a2d"><span class="plan-channel-icon flat"><i class="ri-flashlight-line"></i></span> بار ثابت</span>
+                                        <span class="badge bg-white text-muted border ms-1 fw-normal">{{ $plan['flat']['include_friday'] ? 'شامل جمعه' : 'جمعه صفر' }}</span>
+                                    </td>
+                                    <td class="num-cell fw-bold" style="color:#a66a2d">{{ number_format($plan['flat']['power_kw'] ?? 0, 1) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['flat']['slots']['mid'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['flat']['slots']['peak'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['flat']['slots']['low'] ?? 0) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['flat']['slots']['friday'] ?? 0) }}</td>
+                                    <td class="num-cell fw-bold">{{ number_format($planFlatKwh) }}</td>
+                                    <td class="num-cell">{{ number_format($plan['flat']['rate'] ?? 0) }}</td>
+                                    <td class="num-cell fw-bold" style="color:#a66a2d">{{ number_format($plan['flat']['cost'] ?? 0) }}</td>
+                                </tr>
+                                <tr class="plan-row-slot">
+                                    <td class="text-start ps-3 fw-bold">
+                                        <span class="plan-channel-label" style="color:#3975bd"><span class="plan-channel-icon slot"><i class="ri-time-line"></i></span> بار بازه‌ای</span>
+                                        <small class="d-block text-muted mt-1 ps-1">خرید متناسب با کسری هر بازه</small>
+                                    </td>
+                                    <td class="text-muted fs-11">متغیر بازه‌ای</td>
+                                    <td class="num-cell"><strong>{{ number_format($plan['slot']['slots']['mid'] ?? 0) }}</strong><span class="plan-rate-chip">نرخ {{ number_format($plan['slot']['rates']['mid'] ?? 0) }}</span></td>
+                                    <td class="num-cell"><strong>{{ number_format($plan['slot']['slots']['peak'] ?? 0) }}</strong><span class="plan-rate-chip">نرخ {{ number_format($plan['slot']['rates']['peak'] ?? 0) }}</span></td>
+                                    <td class="num-cell"><strong>{{ number_format($plan['slot']['slots']['low'] ?? 0) }}</strong><span class="plan-rate-chip">نرخ {{ number_format($plan['slot']['rates']['low'] ?? 0) }}</span></td>
+                                    <td class="num-cell"><strong>{{ number_format($plan['slot']['slots']['friday'] ?? 0) }}</strong><span class="plan-rate-chip">نرخ {{ number_format($plan['slot']['rates']['friday'] ?? 0) }}</span></td>
+                                    <td class="num-cell fw-bold">{{ number_format($planSlotKwh) }}</td>
+                                    <td class="text-muted fs-11">طبق بازه</td>
+                                    <td class="num-cell fw-bold" style="color:#3975bd">{{ number_format($plan['slot']['cost'] ?? 0) }}</td>
+                                </tr>
+                                </tbody>
+                                <tfoot class="fw-bold">
+                                <tr>
+                                    <td colspan="6" class="text-start ps-3">جمع سبد پیشنهادی <span class="text-muted fs-11 fw-normal">({{ $activePlanChannels }} کانال فعال از ۳ کانال)</span></td>
+                                    <td class="num-cell">{{ number_format($planTotalKwh) }} kWh</td>
+                                    <td>—</td>
+                                    <td class="num-cell">{{ number_format($fin['total_new_purchase_cost']) }} ریال</td>
+                                </tr>
+                                </tfoot>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -1172,6 +1536,7 @@
 
                     // ۳. به‌روزرسانی مقادیر مصرف یا پاک‌سازی مقادیر مشترک قبلی در صورت نبود سابقه
                     if (res.consumption) {
+                        $('#apply_abuse_penalty').val(res.consumption.apply_abuse_penalty ? '1' : '0');
                         $('#cons_mid').val(addCommas(res.consumption.mid));
                         $('#cons_peak').val(addCommas(res.consumption.peak));
                         $('#cons_low').val(addCommas(res.consumption.low));
@@ -1182,6 +1547,7 @@
                         }
                         $('#use_power').val(addCommas(res.consumption.use_power));
                     } else {
+                        $('#apply_abuse_penalty').val('1');
                         $('#cons_mid, #cons_peak, #cons_low, #reactive_use, #use_power').val('');
                         $('#cons_friday').val('0');
                     }

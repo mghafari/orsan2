@@ -14,6 +14,11 @@
         $totalAllCosts += (float) ($item['price'] ?? 0);
     }
 
+    $chartItems = array_filter($costPercentages, fn ($item) => (float) ($item['price'] ?? 0) > 0);
+    $visibleCostItems = array_filter($costPercentages, fn ($item) => (float) ($item['price'] ?? 0) != 0.0);
+    $costChartLabels = array_keys($chartItems);
+    $costChartSeries = array_values(array_map(fn ($item) => (float) $item['price'], $chartItems));
+
     $unitCost = method_exists($costPerKw, 'cost') ? (float) $costPerKw->cost() : 0.0;
     $savingPercent = isset($profit) && method_exists($profit, 'electricPriceBenefitPercent')
         ? round((float) $profit->electricPriceBenefitPercent(), 1)
@@ -45,7 +50,7 @@
                         </thead>
 
                         <tbody class="table-custom-body fs-15">
-                        @foreach($costPercentages as $label => $data)
+                        @foreach($visibleCostItems as $label => $data)
                             @php
                                 $price   = (float) ($data['price'] ?? 0);
                                 $percent = (float) ($data['percent'] ?? 0);
@@ -152,15 +157,15 @@
             }
 
             const options = {
-                series: [123548690571, 41538420000, 60429837600, 40743395000],
-                labels: ["هزینه صورتحساب دوره", "ترانزیت", "خرید دوجانبه", "خرید تجدیدپذیر"],
+                series: @json($costChartSeries),
+                labels: @json($costChartLabels),
                 chart: {
                     height: 290,
                     type: "donut",
                     fontFamily: 'inherit',
                     toolbar: { show: false }
                 },
-                colors: ["#1a4d2e", "#8b5a2b", "#2a9d8f", "#e76f51"],
+                colors: ["#1a4d2e", "#8b5a2b", "#2a9d8f", "#e76f51", "#3a86ff", "#8338ec", "#ff006e", "#fb5607", "#588157", "#bc6c25"],
                 stroke: { show: true, colors: ['#ffffff'], width: 2 },
                 dataLabels: {
                     enabled: true,
