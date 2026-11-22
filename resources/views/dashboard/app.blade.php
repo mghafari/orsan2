@@ -153,7 +153,7 @@
 
 <!-- سایدبار -->
 <aside class="sidebar" id="sidebar">
-    <a href="{{ url('/dashboard') }}" class="sidebar-brand">
+    <a href="{{ url('/') }}" class="sidebar-brand">
         <div class="brand-icon">
             <i class="bi bi-lightning-charge-fill text-white"></i>
         </div>
@@ -164,57 +164,107 @@
     </a>
 
     <div class="sidebar-menu">
-        <div class="menu-label">عملیات اصلی</div>
+        <!-- بخش ۱: پیشخوان و ابزارهای هوشمند -->
+        <div class="menu-label">پیشخوان و تحلیل</div>
         <ul class="nav flex-column">
             <li class="nav-item">
-                <a href="{{ url('/dashboard') }}" class="nav-link {{ request()->is('dashboard*') ? 'active' : '' }}">
+                <a href="{{ url('/') }}" class="nav-link {{ request()->is('/') ? 'active' : '' }}">
                     <i class="bi bi-grid-1x2-fill"></i>
                     <span>پیشخوان مدیریتی</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a href="#" class="nav-link {{ request()->is('clients*') ? 'active' : '' }}">
+                <a href="{{ route('procurement.index') }}" class="nav-link {{ request()->routeIs('procurement.*') ? 'active' : '' }}">
+                    <i class="bi bi-cpu-fill"></i>
+                    <span>مشاور خرید و بهینه‌سازی</span>
+                    <span class="badge bg-info bg-opacity-25 text-info ms-auto" style="font-size: 0.68rem;">هوشمند</span>
+                </a>
+            </li>
+        </ul>
+
+        <!-- بخش ۲: مشترکین و پایش مصرف -->
+        <div class="menu-label mt-2">عملیات مشترکین و مصرف</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a href="{{ route('customers.index') }}" class="nav-link {{ request()->routeIs('customers.*') ? 'active' : '' }}">
                     <i class="bi bi-buildings"></i>
-                    <span>مشترکین و قراردادها</span>
+                    <span>مدیریت مشترکین</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a href="#" class="nav-link {{ request()->is('consumptions*') ? 'active' : '' }}">
-                    <i class="bi bi-activity"></i>
-                    <span>پایش مصرف دوره‌ای</span>
+                <a href="{{ route('customer-groups.index') }}" class="nav-link {{ request()->routeIs('customer-groups.*') ? 'active' : '' }}">
+                    <i class="bi bi-diagram-3-fill"></i>
+                    <span>گروه‌های مشترکین</span>
                 </a>
             </li>
+
+            <!-- منوی بازشونده ثبت و پایش مصرف -->
+            @php
+                $isConsumptionActive = request()->routeIs('consumptions.*');
+            @endphp
             <li class="nav-item">
-                <a href="#" class="nav-link {{ request()->is('billing*') ? 'active' : '' }}">
+                <a class="nav-link d-flex justify-content-between align-items-center {{ $isConsumptionActive ? 'text-white bg-white bg-opacity-10' : '' }}"
+                   data-bs-toggle="collapse"
+                   href="#consumptionSubmenu"
+                   role="button"
+                   aria-expanded="{{ $isConsumptionActive ? 'true' : 'false' }}">
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-activity"></i>
+                        <span>پایش مصرف دوره‌ای</span>
+                    </span>
+                    <i class="bi bi-chevron-down small transition-icon"></i>
+                </a>
+                <div class="collapse {{ $isConsumptionActive ? 'show' : '' }}" id="consumptionSubmenu">
+                    <ul class="nav flex-column submenu-list mt-1">
+                        <li class="nav-item">
+                            <a href="{{ route('consumptions.index') }}"
+                               class="nav-link submenu-link {{ request()->routeIs('consumptions.index', 'consumptions.show', 'consumptions.edit') ? 'active' : '' }}">
+                                <i class="bi bi-list-ul"></i>
+                                <span>لیست مصرف‌های ثبت‌شده</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{{ route('consumptions.create') }}"
+                               class="nav-link submenu-link {{ request()->routeIs('consumptions.create') ? 'active' : '' }}">
+                                <i class="bi bi-plus-circle"></i>
+                                <span>ثبت مصرف / استخراج AI</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </li>
+        </ul>
+
+        <!-- بخش ۳: صورت‌حساب و گزارش‌های تحلیلی -->
+        <div class="menu-label mt-2">گزارش‌ها و صورت‌حساب</div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a href="{{ route('reports.bill') }}" class="nav-link {{ request()->routeIs('reports.bill*') ? 'active' : '' }}">
                     <i class="bi bi-receipt-cutoff"></i>
-                    <span>محاسبه قبوض و تعرفه</span>
-                </a>
-            </li>
-        </ul>
-
-        <div class="menu-label mt-2">فروش و تحلیل</div>
-        <ul class="nav flex-column">
-            <li class="nav-item">
-                <a href="#" class="nav-link {{ request()->is('crm*') ? 'active' : '' }}">
-                    <i class="bi bi-people-fill"></i>
-                    <span>مدیریت سرنخ‌ها (CRM)</span>
-                    <span class="badge bg-info text-dark ms-auto rounded-pill">{{ $newLeadsCount ?? 4 }}</span>
+                    <span>محاسبه و صدور صورت‌حساب</span>
                 </a>
             </li>
             <li class="nav-item">
-                <a href="#" class="nav-link {{ request()->is('reports*') ? 'active' : '' }}">
+                <a href="{{ route('reports.consum') }}" class="nav-link {{ request()->routeIs('reports.consum*') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart-line-fill"></i>
-                    <span>گزارش‌های تحلیلی</span>
+                    <span>گزارش روند و مقایسه مصرف</span>
                 </a>
             </li>
         </ul>
 
-        <div class="menu-label mt-2">پیکربندی</div>
+        <!-- بخش ۴: تعرفه‌ها و تنظیمات پایه -->
+        <div class="menu-label mt-2">تعرفه‌ها و پیکربندی</div>
         <ul class="nav flex-column">
             <li class="nav-item">
-                <a href="#" class="nav-link">
+                <a href="{{ route('periods.index') }}" class="nav-link {{ request()->routeIs('periods.*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar3-range"></i>
+                    <span>دوره‌ها و نرخ‌گذاری</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="{{ route('term-settings.index') }}" class="nav-link {{ request()->routeIs('term-settings.*') ? 'active' : '' }}">
                     <i class="bi bi-sliders"></i>
-                    <span>تنظیمات تعرفه و سیستم</span>
+                    <span>تنظیمات پارامترهای دوره</span>
                 </a>
             </li>
         </ul>
@@ -222,8 +272,8 @@
 
     <div class="p-3 border-top border-secondary border-opacity-25">
         <div class="d-flex align-items-center justify-content-between small text-secondary">
-            <span>وضعیت سرویس قرائت:</span>
-            <span class="badge bg-success bg-opacity-25 text-success">متصل</span>
+            <span>سرویس استخراج قبض AI:</span>
+            <span class="badge bg-success bg-opacity-25 text-success">فعال</span>
         </div>
     </div>
 </aside>

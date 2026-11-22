@@ -422,11 +422,20 @@
         </div>
 
         @if(isset($result))
-            <button class="btn btn-sm btn-outline-dark fw-bold px-3" type="button" data-bs-toggle="collapse" data-bs-target="#inputFormCollapse">
-                <i class="ri-equalizer-line align-middle me-1"></i> نمایش / تغییر پارامترهای ورودی
-            </button>
+            <div class="d-flex gap-2 no-print">
+                <button class="btn btn-sm btn-outline-success fw-bold px-3" type="button" onclick="toggleA4Preview(true)">
+                    <i class="ri-file-search-line align-middle me-1"></i> پیش‌نمایش A4
+                </button>
+                <button class="btn btn-sm btn-brand-green fw-bold px-3" type="button" onclick="printProcurementA4()">
+                    <i class="ri-printer-line align-middle me-1"></i> چاپ گزارش A4
+                </button>
+                <button class="btn btn-sm btn-outline-dark fw-bold px-3" type="button" data-bs-toggle="collapse" data-bs-target="#inputFormCollapse">
+                    <i class="ri-equalizer-line align-middle me-1"></i> نمایش / تغییر پارامترهای ورودی
+                </button>
+            </div>
         @endif
     </div>
+
     @if ($errors->any())
         <div class="alert alert-danger py-2 fs-12">
             <ul class="mb-0 ps-3">
@@ -436,6 +445,7 @@
             </ul>
         </div>
     @endif
+
     {{-- ======================================================================= --}}
     {{-- فرم ورودی اطلاعات (در صورت وجود نتیجه، به صورت خودکار جمع می‌شود تا صفحه خلوت بماند) --}}
     {{-- ======================================================================= --}}
@@ -569,7 +579,7 @@
                 </div>
             </div>
 
-            {{-- سکشن ۲ و ۴ در کنار هم برای فرم جمع‌وجورتر --}}
+            {{-- سکشن ۲ و ۳ در کنار هم برای فرم جمع‌وجورتر --}}
             <div class="row g-3">
                 <div class="col-lg-6">
                     <div class="pro-card h-100 mb-0">
@@ -1457,7 +1467,7 @@
 </div>`;
             }
 
-// همگام‌سازی نرخ‌های مخفی بازه‌ها در صورتی که کاربر نرخ اصلی ردیف را به‌صورت دستی تغییر دهد
+            // همگام‌سازی نرخ‌های مخفی بازه‌ها در صورتی که کاربر نرخ اصلی ردیف را به‌صورت دستی تغییر دهد
             $(document).on('input', '.existing-base-rate', function () {
                 const cleanVal = removeCommas($(this).val());
                 $(this).closest('.existing-purchase-row').find('.slot-rate-hidden').val(cleanVal);
@@ -1580,4 +1590,8 @@
             });
         });
     </script>
+
+    @if(isset($result))
+        @include('procurement.partials.print-a4')
+    @endif
 @endsection

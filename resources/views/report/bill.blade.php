@@ -54,6 +54,9 @@
                                 <i class="ri-file-pdf-2-line fs-15"></i>
                                 <span>دریافت نسخه PDF رسمی</span>
                             </a>
+                            <a href="{{ route('reports.bill.excel', ['customer_id' => $customer->id, 'period_id' => $period->id]) }}" class="btn btn-success btn-sm">
+                                <i class="ri-file-excel-2-line align-middle me-1"></i> خروجی اکسل (XLSX)
+                            </a>
                         @endif
                     </div>
                 </form>

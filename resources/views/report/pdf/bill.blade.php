@@ -14,12 +14,12 @@
 
     <style>
         :root {
-            --orsan-green: #143d2b;
-            --orsan-green-light: #e8f5e9;
-            --orsan-brown: #4e342e;
-            --orsan-brown-light: #efebe9;
-            --orsan-gold: #c5a059;
-            --border-color: #cbd5e1;
+            --orsan-green: #1a4d2e;
+            --orsan-green-light: #eef5f0;
+            --orsan-brown: #8b5a2b;
+            --orsan-brown-light: #fdf8f3;
+            --orsan-gold: #c58a44;
+            --border-color: #d8e3dc;
             --bg-muted: #f8fafc;
         }
 
@@ -48,7 +48,7 @@
             background: var(--orsan-green);
             color: #ffffff;
             padding: 10px 16px;
-            border-radius: 6px;
+            border-radius: 8px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -59,7 +59,7 @@
             color: var(--orsan-green);
             border: none;
             padding: 6px 14px;
-            border-radius: 4px;
+            border-radius: 6px;
             font-size: 11px;
             font-weight: 800;
             cursor: pointer;
@@ -77,7 +77,7 @@
             background: #ffffff;
             padding: 9mm 11mm;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
-            border-radius: 4px;
+            border-radius: 8px;
             position: relative;
             display: flex;
             flex-direction: column;
@@ -89,7 +89,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 2.5px solid var(--orsan-green);
+            border-bottom: 2px solid var(--orsan-green);
             padding-bottom: 6px;
             margin-bottom: 8px;
         }
@@ -146,8 +146,8 @@
             gap: 4px 10px;
             background: var(--bg-muted);
             border: 1px solid var(--border-color);
-            border-right: 4px solid var(--orsan-brown);
-            border-radius: 5px;
+            border-right: 4px solid var(--orsan-green);
+            border-radius: 8px;
             padding: 6px 10px;
             margin-bottom: 8px;
             font-size: 9px;
@@ -157,19 +157,20 @@
         .kpi-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 7px;
-            margin-bottom: 8px;
+            gap: 8px;
+            margin-bottom: 9px;
         }
         .kpi-card {
             background: #ffffff;
             border: 1px solid var(--border-color);
             border-top: 3px solid var(--orsan-green);
-            border-radius: 5px;
-            padding: 5px 7px;
+            border-radius: 8px;
+            padding: 6px 8px;
             text-align: center;
+            box-shadow: 0 2px 8px rgba(26, 77, 46, .04);
         }
         .kpi-card.brown { border-top-color: var(--orsan-brown); }
-        .kpi-card.gold  { border-top-color: #d97706; }
+        .kpi-card.gold  { border-top-color: var(--orsan-gold); }
         .kpi-label {
             font-size: 8.5px;
             font-weight: 700;
@@ -195,10 +196,11 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: linear-gradient(to left, #f1f5f9, #ffffff);
+            background: linear-gradient(to left, var(--orsan-green-light), #ffffff 78%);
             border-right: 4px solid var(--orsan-green);
-            border-bottom: 1px solid #e2e8f0;
-            padding: 3.5px 8px;
+            border-bottom: 1px solid var(--border-color);
+            border-radius: 0 6px 6px 0;
+            padding: 4px 8px;
             margin: 7px 0 4px 0;
             font-size: 10px;
             font-weight: 800;
@@ -232,7 +234,7 @@
         }
         .chart-box {
             border: 1px solid var(--border-color);
-            border-radius: 5px;
+            border-radius: 8px;
             padding: 5px 7px;
             background: #ffffff;
             display: flex;
@@ -244,7 +246,7 @@
             font-weight: 800;
             color: var(--orsan-brown);
             text-align: center;
-            border-bottom: 1px dashed #e2e8f0;
+            border-bottom: 1px dashed var(--border-color);
             padding-bottom: 3px;
             margin-bottom: 3px;
         }
@@ -296,7 +298,7 @@
         .tech-status-box {
             border: 1px solid var(--border-color);
             border-right: 4px solid var(--orsan-green);
-            border-radius: 5px;
+            border-radius: 8px;
             padding: 6px 9px;
             background: #f8fafc;
             font-size: 9px;
@@ -310,7 +312,7 @@
         .status-badge {
             display: inline-block;
             padding: 1px 5px;
-            border-radius: 4px;
+            border-radius: 999px;
             font-size: 8px;
             font-weight: 700;
         }
@@ -320,7 +322,7 @@
 
         /* فوتر پایین هر برگه */
         .page-footer {
-            border-top: 1px solid #cbd5e1;
+            border-top: 1px solid var(--border-color);
             padding-top: 4px;
             margin-top: 4px;
             display: flex;
@@ -357,7 +359,7 @@
                 break-after: page;
                 overflow: hidden;
             }
-            .a4-page:last-child {
+            .a4-page:last-of-type {
                 page-break-after: auto;
                 break-after: auto;
             }
@@ -727,7 +729,7 @@
         <div class="grid-2">
             <div class="tech-status-box {{ $bill->hasDemandAbuse() ? 'danger' : '' }}">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-                    <strong style="color: {{ $bill->hasDemandAbuse() ? '#991b1b' : '#143d2b' }};">وضعیت انطباق دیماند با قدرت قراردادی:</strong>
+            <strong style="color: {{ $bill->hasDemandAbuse() ? '#991b1b' : '#1a4d2e' }};">وضعیت انطباق دیماند با قدرت قراردادی:</strong>
                     <span class="status-badge {{ $bill->hasDemandAbuse() ? 'status-mismatch' : 'status-matched' }}">
                         {{ $bill->hasDemandAbuse() ? 'مشمول جریمه تجاوز از قدرت' : 'منطبق بر قرارداد (بدون جریمه)' }}
                     </span>
@@ -745,7 +747,7 @@
 
             <div class="tech-status-box {{ !$bill->isReactiveHealthy() ? 'danger' : '' }}">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-                    <strong style="color: {{ !$bill->isReactiveHealthy() ? '#991b1b' : '#143d2b' }};">پایش سلامت بانک خازنی و توان راکتیو:</strong>
+            <strong style="color: {{ !$bill->isReactiveHealthy() ? '#991b1b' : '#1a4d2e' }};">پایش سلامت بانک خازنی و توان راکتیو:</strong>
                     <span class="status-badge {{ $bill->isReactiveHealthy() ? 'status-matched' : 'status-mismatch' }}">
                         Cos &Phi; = {{ to_fa($bill->cosPhi(), 2) }} | ضریب زیان: {{ to_fa($bill->details['loss_factor'] ?? 0, 4) }}
                     </span>
@@ -1107,7 +1109,7 @@
                     fontFamily: 'Vazirmatn, Tahoma, sans-serif',
                     animations: { enabled: false }
                 },
-                colors: ["#143d2b", "#8b5a2b", "#2a9d8f", "#e76f51", "#264653"],
+                colors: ["#1a4d2e", "#8b5a2b", "#2a9d8f", "#3975bd", "#c58a44"],
                 stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
                 dataLabels: {
                     enabled: true,
@@ -1135,7 +1137,7 @@
                                     label: 'جمع کل',
                                     fontSize: '8.5px',
                                     fontWeight: 800,
-                                    color: '#143d2b',
+                                color: '#1a4d2e',
                                     formatter: w => {
                                         const sum = w.globals.seriesTotals.reduce((a, b) => a + b, 0);
                                         return Number(sum).toLocaleString('fa-IR');
@@ -1165,7 +1167,7 @@
                     fontFamily: 'Vazirmatn, Tahoma, sans-serif',
                     animations: { enabled: false }
                 },
-                colors: ['#143d2b', '#b91c1c', '#2e7d32', '#6d4c41'],
+                colors: ['#1a4d2e', '#8b5a2b', '#2a9d8f', '#3975bd'],
                 stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
                 dataLabels: { enabled: true, style: { fontSize: '8px', fontFamily: 'Vazirmatn' } },
                 legend: { position: 'left', fontSize: '8.5px', offsetY: 5 },
@@ -1180,7 +1182,7 @@
                                     label: 'کل مصرف',
                                     fontSize: '8.5px',
                                     fontWeight: 800,
-                                    color: '#143d2b',
+                                    color: '#1a4d2e',
                                     formatter: w => {
                                         const sum = w.globals.seriesTotals.reduce((a, b) => a + b, 0);
                                         return Number(sum).toLocaleString('fa-IR');
@@ -1197,7 +1199,7 @@
         var gaugeEl = document.querySelector("#pdf-lf-gauge");
         if (gaugeEl) {
             var lfVal = {{ (float) $bill->loadFactor() }};
-            var lfColor = lfVal >= 70 ? '#143d2b' : (lfVal >= 50 ? '#d97706' : '#dc2626');
+            var lfColor = lfVal >= 70 ? '#1a4d2e' : (lfVal >= 50 ? '#c58a44' : '#dc2626');
             new ApexCharts(gaugeEl, {
                 series: [lfVal],
                 chart: {
@@ -1255,7 +1257,7 @@
                         barHeight: '55%'
                     }
                 },
-                colors: ['#143d2b', '#b91c1c', '#4e342e'],
+                colors: ['#1a4d2e', '#b91c1c', '#8b5a2b'],
                 xaxis: {
                     categories: ['قدرت قراردادی', 'دیماند ماکزیمم', 'توان متوسط'],
                     labels: {

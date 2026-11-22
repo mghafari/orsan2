@@ -60,6 +60,8 @@ Route::prefix('reports')->name('reports.')->group(function () {
 
     // خروجی PDF صورتحساب
     Route::get('/bill/pdf', [BillController::class, 'billPdf'])->name('bill.pdf');
+    Route::get('/bill/excel', [BillController::class, 'billExcel'])
+        ->name('bill.excel');
 });
 Route::get('customers/{customer}/consumption-periods', [CustomerController::class, 'consumptionPeriods'])
     ->name('customers.consumption-periods');

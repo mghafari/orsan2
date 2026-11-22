@@ -2,202 +2,162 @@
 
 namespace App\Http\Controllers\Report;
 
+use App\Exports\BillReportExport;
 use App\Http\Controllers\Controller;
-use App\Models\Consumption;
 use App\Models\Customer;
 use App\Models\Period;
+use App\Services\Bill\BillReportAssembler;
 use App\Services\Bill\CustomerBillService;
-use App\Services\Bill\DifferenceCalculator;
-use App\Services\Bill\Niabat;
-use App\Services\Report\CostPerKW;
-use App\Services\Report\PurchaseProfit;
 use Illuminate\Http\Request;
-use Spatie\Browsershot\Browsershot;
-use Spatie\LaravelPdf\Enums\Format;
-use Spatie\LaravelPdf\Facades\Pdf;
-
-use Spatie\LaravelPdf\Enums\Unit;
-use App\Services\Bill\BillAuditService;
+use Maatwebsite\Excel\Facades\Excel;
+use RuntimeException;
 
 class BillController extends Controller
 {
-    public function __construct(protected CustomerBillService $billService)
-    {
-    }
+    public function __construct(
+        protected CustomerBillService $billService,
+        protected BillReportAssembler $reportAssembler
+    ) {}
 
     /**
-     * ۱. نمایش صورتحساب تفصیلی مشترک همراه با آنالیز سود و بهای تمام‌شده
+     * ۱. نمایش صورتحساب تفصیلی مشترک در محیط وب
      */
     public function bill(Request $request)
     {
-        $rows = [
-            ['label' => 'میان‌باری', 'key' => 'mid'],
-            ['label' => 'اوج‌‌بار', 'key' => 'peak'],
-            ['label' => 'کم‌باری', 'key' => 'low'],
-            ['label' => 'اوج جمعه', 'key' => 'friday'],
-        ];
-
+        $rows      = $this->reportAssembler->timeBandRows();
         $customers = Customer::orderBy('name')->get();
-        $periods = Period::orderByDesc('year')->orderByDesc('month')->get();
+        $periods   = Period::orderByDesc('year')->orderByDesc('month')->get();
 
-        $customerId = $request->input('customer_id', $request->input('customerId'));
-        $periodId = $request->input('period_id', $request->input('periodTypeId'));
+        [$customerId, $periodId] = $this->extractFilterIds($request);
 
         if (!$customerId || !$periodId) {
             return view('report.bill', compact('customers', 'periods', 'rows'));
         }
 
         $customer = Customer::find($customerId);
-        $period = Period::find($periodId);
+        $period   = Period::find($periodId);
 
         if (!$customer || !$period) {
             return back()->with('error', 'مشترک یا دوره انتخابی معتبر نیست.');
         }
 
-        $consumption = Consumption::with(['purchases', 'customer', 'period'])
-            ->where('customer_id', $customer->id)
-            ->where('period_id', $period->id)
-            ->first();
+        $consumption = $this->reportAssembler->findConsumption($customer, $period);
 
         if (!$consumption) {
             return back()->with('error', 'هیچ رکورد مصرفی برای این مشترک در دوره انتخابی ثبت نشده است.');
         }
 
         try {
-            $bill = $this->billService->calculateForConsumption($consumption);
-
-
-            $change = $this->billService->consumptionChangePercent($consumption);
-            $profit = new PurchaseProfit($bill);
-            $costPerKw = new CostPerKW($bill);
-
-            $rate = $bill->rate;
-            $diffCalculator = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
-            $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
-
-            $audit = app(\App\Services\Bill\BillAuditService::class)->audit($bill);
-
+            $reportData = $this->reportAssembler->buildForConsumption($consumption);
         } catch (RuntimeException $e) {
             return view('report.bill', [
-                'bill' => null,
-                'rows' => $rows,
-                'customers' => $customers,
-                'periods' => $periods,
-                'customer' => $customer,
-                'period' => $period,
+                'bill'        => null,
+                'rows'        => $rows,
+                'customers'   => $customers,
+                'periods'     => $periods,
+                'customer'    => $customer,
+                'period'      => $period,
                 'consumption' => $consumption,
-                'error' => $e->getMessage(),
+                'error'       => $e->getMessage(),
             ]);
         }
 
-        return view('report.bill', compact(
-            'bill',
-            'rows',
-            'change',
-            'customers',
-            'periods',
-            'customer',
-            'period',
-            'consumption',
-            'profit',
-            'costPerKw',
-            'rate',
-            'diffCalculator',
-            'niabatCalculator',
-            'audit'
-        ));
+        return view('report.bill', array_merge($reportData, [
+            'customers' => $customers,
+            'periods'   => $periods,
+        ]));
     }
 
     /**
-     * ۲. گزارش مقایسه‌ای و روند مصرف چند دوره مشترک (Consumption Trend)
+     * ۲. خروجی قابل چاپ / PDF (قالب ۳ صفحه‌ای A4)
+     */
+    public function billPdf(Request $request)
+    {
+        $reportData = $this->resolveStrictReportData($request);
+
+        return view('report.pdf.bill', $reportData);
+    }
+
+    /**
+     * ۳. دانلود خروجی اکسل چندشیتی (XLSX)
+     */
+    public function billExcel(Request $request)
+    {
+        $reportData = $this->resolveStrictReportData($request);
+        $customer   = $reportData['customer'];
+        $period     = $reportData['period'];
+
+        $fileName = sprintf(
+            'گزارش_ممیزی_برق_%s_%s_%s.xlsx',
+            str_replace(' ', '_', $customer->name),
+            $period->year,
+            str_pad((string) $period->month, 2, '0', STR_PAD_LEFT)
+        );
+
+        return Excel::download(new BillReportExport($reportData), $fileName);
+    }
+
+    /**
+     * ۴. گزارش مقایسه‌ای و روند مصرف چند دوره مشترک (Consumption Trend)
      */
     public function consum(Request $request)
     {
-        $customers = Customer::orderBy('name')->get();
+        $customers  = Customer::orderBy('name')->get();
         $customerId = $request->input('customer_id', $request->input('customerId', $customers->first()?->id));
-        $customer = Customer::findOrFail($customerId);
+        $customer   = Customer::findOrFail($customerId);
 
         $consumptions = $customer->consumptions()
             ->with('period')
-            ->when($request->filled(['from', 'to']), function ($query) use ($request) {
-                return $query->betweenPeriods($request->from, $request->to);
-            })
+            ->when($request->filled(['from', 'to']), fn($query) => $query->betweenPeriods($request->from, $request->to))
             ->orderBy('id', 'asc')
             ->get();
 
-        $rows = [
-            ['label' => 'میان‌باری', 'key' => 'mid'],
-            ['label' => 'اوج‌بار', 'key' => 'peak'],
-            ['label' => 'کم‌باری', 'key' => 'low'],
-            ['label' => 'اوج جمعه', 'key' => 'friday'],
-        ];
-
-        $report = [];
-        foreach ($consumptions as $cons) {
+        $rows   = $this->reportAssembler->timeBandRows();
+        $report = $consumptions->map(function ($cons) {
             $totalActive = $cons->all_mid_use + $cons->all_pik_use + $cons->all_low_use + $cons->all_friday_use;
-            $periodName = $cons->period ? ($cons->period->month_name . ' ' . $cons->period->year) : '-';
+            $periodName  = $cons->period ? ($cons->period->month_name . ' ' . $cons->period->year) : '-';
 
-            $report[] = [
-                'term' => $periodName,
-                'mid' => $cons->all_mid_use,
-                'peak' => $cons->all_pik_use,
-                'low' => $cons->all_low_use,
+            return [
+                'term'   => $periodName,
+                'mid'    => $cons->all_mid_use,
+                'peak'   => $cons->all_pik_use,
+                'low'    => $cons->all_low_use,
                 'friday' => $cons->all_friday_use,
-                'all' => $totalActive,
+                'all'    => $totalActive,
                 'change' => $this->billService->consumptionChangePercent($cons),
-                'avg' => $this->billService->avgTermConsume($cons),
+                'avg'    => $this->billService->avgTermConsume($cons),
             ];
-        }
+        })->all();
 
         return view('report.consum', compact('rows', 'report', 'customer', 'customers'));
     }
 
-    public function billPdf(Request $request)
+    /**
+     * استخراج پارامترهای مشترک و دوره از درخواست
+     */
+    protected function extractFilterIds(Request $request): array
     {
-        $customerId = $request->input('customer_id', $request->input('customerId'));
-        $periodId   = $request->input('period_id', $request->input('periodTypeId'));
-
-        if (!$customerId || !$periodId) {
-            return back()->with('error', 'مشترک یا دوره مشخص نشده است.');
-        }
-
-        $customer = Customer::findOrFail($customerId);
-        $period   = Period::findOrFail($periodId);
-
-        $consumption = Consumption::with(['purchases', 'customer', 'period'])
-            ->where('customer_id', $customer->id)
-            ->where('period_id', $period->id)
-            ->firstOrFail();
-
-        $bill             = $this->billService->calculateForConsumption($consumption);
-        $change           = $this->billService->consumptionChangePercent($consumption);
-        $profit           = new PurchaseProfit($bill);
-        $costPerKw        = new CostPerKW($bill);
-        $rate             = $bill->rate;
-        $diffCalculator   = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
-        $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
-        $audit            = app(\App\Services\Bill\BillAuditService::class)->audit($bill);
-
-        $rows = [
-            ['label' => 'میان‌باری', 'key' => 'mid'],
-            ['label' => 'اوج‌‌بار', 'key' => 'peak'],
-            ['label' => 'کم‌باری', 'key' => 'low'],
-            ['label' => 'اوج جمعه', 'key' => 'friday'],
+        return [
+            $request->input('customer_id', $request->input('customerId')),
+            $request->input('period_id', $request->input('periodTypeId')),
         ];
+    }
 
-        return view('report.pdf.bill', compact(
-            'bill',
-            'rows',
-            'change',
-            'customer',
-            'period',
-            'consumption',
-            'profit',
-            'costPerKw',
-            'rate',
-            'diffCalculator',
-            'niabatCalculator',
-            'audit'
-        ));
+    /**
+     * اعتبارسنجی قطعی و ساخت داده‌های گزارش برای خروجی‌های مستقیم (چاپ و اکسل)
+     */
+    protected function resolveStrictReportData(Request $request): array
+    {
+        [$customerId, $periodId] = $this->extractFilterIds($request);
+
+        abort_if(!$customerId || !$periodId, 400, 'مشترک یا دوره مشخص نشده است.');
+
+        $customer    = Customer::findOrFail($customerId);
+        $period      = Period::findOrFail($periodId);
+        $consumption = $this->reportAssembler->findConsumption($customer, $period);
+
+        abort_if(!$consumption, 404, 'رکورد مصرفی برای این مشترک در دوره انتخابی یافت نشد.');
+
+        return $this->reportAssembler->buildForConsumption($consumption);
     }
 }
