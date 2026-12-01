@@ -44,9 +44,9 @@
                     @endphp
                     <tr>
                         <td class="fw-medium text-dark">{{ $row['label'] }}</td>
-                        <td class="font-monospace">{{ number_format($stdKwh) }}</td>
-                        <td class="font-monospace text-muted">{{ number_format($stdRate) }}</td>
-                        <td class="font-monospace fw-bold text-dark">{{ number_format($stdPrice) }}</td>
+                        <td class="">{{ number_format($stdKwh) }}</td>
+                        <td class=" text-muted">{{ number_format($stdRate) }}</td>
+                        <td class=" fw-bold text-dark">{{ number_format($stdPrice) }}</td>
                     </tr>
                 @endforeach
 
@@ -56,20 +56,20 @@
                         <td class="fw-bold text-warning-emphasis">
                             <i class="ri-flashlight-line text-warning me-1"></i> تابلوی برق آزاد (ECA)
                         </td>
-                        <td class="font-monospace fw-semibold">{{ number_format($totalFbKwh) }}</td>
-                        <td class="font-monospace text-muted">{{ number_format($ecaRate) }}</td>
-                        <td class="font-monospace fw-bold text-warning-emphasis">{{ number_format($totalFbPrice) }}</td>
+                        <td class=" fw-semibold">{{ number_format($totalFbKwh) }}</td>
+                        <td class=" text-muted">{{ number_format($ecaRate) }}</td>
+                        <td class=" fw-bold text-warning-emphasis">{{ number_format($totalFbPrice) }}</td>
                     </tr>
                 @endif
 
                 {{-- سطر مجموع کل صورتحساب مابه‌التفاوت --}}
                 <tr class="fw-bold bg-light border-top">
                     <td>مجموع کل دوره</td>
-                    <td class="font-monospace text-primary">
+                    <td class=" text-primary">
                         {{ number_format(array_sum($diffAmounts) + $totalFbKwh) }}
                     </td>
                     <td>-</td>
-                    <td class="font-monospace fs-15 text-custom-green">
+                    <td class=" fs-15 text-custom-green">
                         {{ number_format($bill->differencePrice ?? $diffCalculator->totalPrice()) }}
                     </td>
                 </tr>

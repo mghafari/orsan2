@@ -4,38 +4,57 @@ namespace App\Http\Controllers;
 
 use App\Models\Consumption;
 use App\Models\Customer;
+use App\Models\OfficialBill;
 use App\Models\Period;
 use App\Models\Purchase;
-use App\Models\OfficialBill;
-use App\Services\PeriodRateService;
 use App\Services\AiExtractors\BillExtractorManager;
+use App\Services\PeriodRateService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class ConsumptionController extends Controller
 {
     /**
-     * نمایش لیست مصارف همراه با فیلترها
+     * نمایش لیست مصارف همراه با فیلترها و اعمال سطح دسترسی کاربر
      */
     public function index(Request $request)
     {
+        $accessibleIds = $this->getAccessibleCustomerIds();
+
         $query = Consumption::with(['customer', 'period']);
 
+        // در صورت نداشتن دسترسی کامل، فقط مصارف مشترکین زیرمجموعه کاربر نمایش داده می‌شود
+        if ($accessibleIds !== null) {
+            $query->whereIn('customer_id', $accessibleIds);
+        }
+
         if ($request->filled('customer_id')) {
-            $query->where('customer_id', $request->customer_id);
+            $requestedCustomerId = (int) $request->customer_id;
+
+            if ($accessibleIds !== null && !in_array($requestedCustomerId, $accessibleIds, true)) {
+                abort(403, 'شما مجوز مشاهده مصارف این مشترک را ندارید.');
+            }
+
+            $query->where('customer_id', $requestedCustomerId);
         }
 
         if ($request->filled('period_id')) {
             $query->where('period_id', $request->period_id);
         }
 
-        $consumptions = $query->latest()->paginate(15);
-        $customers    = Customer::select('id', 'name', 'bill_identifier')->orderBy('name')->get();
-        $periods      = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $consumptions = $query->latest()->paginate(15)->withQueryString();
+
+        // فیلتر لیست مشترکین در باکس جستجوی بالای صفحه بر اساس سطح دسترسی
+        $customersQuery = Customer::select('id', 'name', 'bill_identifier')->orderBy('name');
+        if ($accessibleIds !== null) {
+            $customersQuery->whereIn('id', $accessibleIds);
+        }
+        $customers = $customersQuery->get();
+
+        $periods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
         return view('consumptions.index', compact('consumptions', 'customers', 'periods'));
     }
@@ -62,6 +81,8 @@ class ConsumptionController extends Controller
      */
     public function edit(Consumption $consumption)
     {
+        $this->authorizeCustomerAccess((int) $consumption->customer_id);
+
         if ($consumption->is_locked) {
             return redirect()->route('consumptions.index')
                 ->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و امکان ویرایش ندارد.');
@@ -77,9 +98,17 @@ class ConsumptionController extends Controller
      */
     protected function renderFormView(Consumption $consumption)
     {
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand', 'billing_structure_type')
-            ->orderBy('name')
-            ->get();        $activePeriods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $accessibleIds = $this->getAccessibleCustomerIds();
+
+        $customersQuery = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand', 'billing_structure_type')
+            ->orderBy('name');
+
+        if ($accessibleIds !== null) {
+            $customersQuery->whereIn('id', $accessibleIds);
+        }
+
+        $customers     = $customersQuery->get();
+        $activePeriods = Period::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
         $energyBill  = null;
         $transitBill = null;
@@ -159,11 +188,13 @@ class ConsumptionController extends Controller
             'all_low_use.required'            => 'درج مصرف کم‌بار الزامی است.',
         ]);
 
+        $customerId = (int) $request->customer_id;
+        $this->authorizeCustomerAccess($customerId);
+
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
         try {
-            $customerId    = (int) $request->customer_id;
             $periodId      = (int) $request->period_id;
             $structureType = (int) $request->billing_structure_type;
 
@@ -255,6 +286,7 @@ class ConsumptionController extends Controller
      */
     public function update(Request $request, Consumption $consumption)
     {
+        $this->authorizeCustomerAccess((int) $consumption->customer_id);
 
         if ($consumption->is_locked) {
             return back()->with('error', 'این رکورد به دلیل صدور صورتحساب نهایی قفل شده و امکان ویرایش ندارد.');
@@ -269,11 +301,13 @@ class ConsumptionController extends Controller
             'all_low_use'            => 'required',
         ]);
 
+        $customerId = (int) $request->customer_id;
+        $this->authorizeCustomerAccess($customerId);
+
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
         try {
-            $customerId    = (int) $request->customer_id;
             $periodId      = (int) $request->period_id;
             $structureType = (int) $request->billing_structure_type;
 
@@ -374,7 +408,6 @@ class ConsumptionController extends Controller
                     $this->saveOfficialBill($consumption, 'unified', $unifiedData, $consumption->energy_bill_file);
                 }
             }
-
         } else {
             // حالت اول (دو قبض مجزا): حذف کامل قبض واحد قدیمی (unified) به همراه آیتم‌هایش
             $obsoleteUnified = OfficialBill::where('consumption_id', $consumption->id)
@@ -409,16 +442,20 @@ class ConsumptionController extends Controller
             }
         }
     }
+
     /**
      * حذف فاکتور مصرفی (حذف نرم)
      */
     public function destroy(Consumption $consumption)
     {
+        $this->authorizeCustomerAccess((int) $consumption->customer_id);
+
         if ($consumption->is_locked) {
             return back()->with('error', 'رکورد قفل شده امکان حذف ندارد.');
         }
 
         $consumption->delete();
+
         return redirect()->route('consumptions.index')->with('success', 'رکورد مصرفی با موفقیت حذف شد.');
     }
 
@@ -542,6 +579,7 @@ class ConsumptionController extends Controller
             throw $e;
         }
     }
+
     /**
      * همگام‌سازی و ذخیره ردیف‌های خرید انرژی
      */
@@ -622,6 +660,7 @@ class ConsumptionController extends Controller
         $fa  = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹', '٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
         $en  = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
         $val = str_replace($fa, $en, $val);
+
         return is_numeric($val) ? (float) $val : 0.0;
     }
 
@@ -663,6 +702,7 @@ class ConsumptionController extends Controller
                 'bill_type'   => $billType,
                 'message'     => $result['message'] ?? 'Extraction failed',
             ]);
+
             return response()->json([
                 'success'  => false,
                 'message'  => $result['message'] ?? 'خطا در پردازش صورتحساب',
@@ -696,8 +736,11 @@ class ConsumptionController extends Controller
             'period_id'   => 'required|exists:periods,id',
         ]);
 
+        $customerId = (int) $request->customer_id;
+        $this->authorizeCustomerAccess($customerId);
+
         $data = $rateService->getRatesForCustomerAndPeriod(
-            (int) $request->customer_id,
+            $customerId,
             (int) $request->period_id
         );
 
@@ -705,7 +748,7 @@ class ConsumptionController extends Controller
             'success' => true,
             'hours'   => $data['hours'] ?? [],
             'flags'   => $data['flags'] ?? [],
-            'rates'   => $data['rates'] ?? []
+            'rates'   => $data['rates'] ?? [],
         ]);
     }
 
@@ -721,6 +764,8 @@ class ConsumptionController extends Controller
         if (!$customerId || !$periodId) {
             return response()->json(['exists' => false]);
         }
+
+        $this->authorizeCustomerAccess((int) $customerId);
 
         $query = Consumption::where('customer_id', $customerId)
             ->where('period_id', $periodId);
@@ -739,5 +784,31 @@ class ConsumptionController extends Controller
         }
 
         return response()->json(['exists' => false]);
+    }
+
+    /**
+     * واکشی شناسه مشترکین مجاز برای کاربر جاری (null به معنای دسترسی کامل)
+     */
+    protected function getAccessibleCustomerIds(): ?array
+    {
+        $user = auth()->user();
+
+        if (!$user || !method_exists($user, 'accessibleCustomerIds')) {
+            return null;
+        }
+
+        return $user->accessibleCustomerIds();
+    }
+
+    /**
+     * بررسی مجوز دسترسی کاربر به یک مشترک مشخص
+     */
+    protected function authorizeCustomerAccess(int $customerId): void
+    {
+        $accessibleIds = $this->getAccessibleCustomerIds();
+
+        if ($accessibleIds !== null && !in_array($customerId, $accessibleIds, true)) {
+            abort(403, 'شما مجوز دسترسی به اطلاعات این مشترک را ندارید.');
+        }
     }
 }

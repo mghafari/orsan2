@@ -8,6 +8,8 @@ use App\Models\Period;
 use App\Services\PeriodRateService;
 use App\Services\Procurement\OptimalProcurementService;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
+use App\Services\Procurement\ScenarioComparisonService;
 
 class ProcurementAdvisorController extends Controller
 {
@@ -72,13 +74,13 @@ class ProcurementAdvisorController extends Controller
                 'friday_count' => $fridayCount,
             ],
             'consumption' => $existingConsumption ? [
-                'mid'            => (float) $existingConsumption->all_mid_use,
-                'peak'           => (float) $existingConsumption->all_pik_use,
-                'low'            => (float) $existingConsumption->all_low_use,
-                'friday'         => (float) $existingConsumption->all_friday_use,
-                'reactive_use'   => (float) $existingConsumption->reactive_use,
-                'contract_power' => (float) $existingConsumption->contract_power,
-                'use_power'      => (float) $existingConsumption->use_power,
+                'mid'                 => (float) $existingConsumption->all_mid_use,
+                'peak'                => (float) $existingConsumption->all_pik_use,
+                'low'                 => (float) $existingConsumption->all_low_use,
+                'friday'              => (float) $existingConsumption->all_friday_use,
+                'reactive_use'        => (float) $existingConsumption->reactive_use,
+                'contract_power'      => (float) $existingConsumption->contract_power,
+                'use_power'           => (float) $existingConsumption->use_power,
                 'apply_abuse_penalty' => (bool) $existingConsumption->apply_abuse_penalty,
             ] : null,
             'existing_purchases' => $existingConsumption ? $existingConsumption->purchases->map(fn($p) => [
@@ -95,6 +97,7 @@ class ProcurementAdvisorController extends Controller
             ])->toArray() : [],
         ]);
     }
+
     public function optimize(
         Request $request,
         OptimalProcurementService $optimizer,
@@ -103,11 +106,11 @@ class ProcurementAdvisorController extends Controller
         $request->replace($this->stripCommas($request->all()));
 
         $validated = $request->validate([
-            'customer_id'    => 'required|exists:customers,id',
-            'period_id'      => 'required|exists:periods,id',
-            'contract_power' => 'nullable|numeric|min:0',
-            'use_power'      => 'nullable|numeric|min:0',
-            'reactive_use'   => 'nullable|numeric|min:0',
+            'customer_id'         => 'required|exists:customers,id',
+            'period_id'           => 'required|exists:periods,id',
+            'contract_power'      => 'nullable|numeric|min:0',
+            'use_power'           => 'nullable|numeric|min:0',
+            'reactive_use'        => 'nullable|numeric|min:0',
             'apply_abuse_penalty' => 'nullable|boolean',
 
             'daily_hours.mid'    => 'required|numeric|min:0|max:24',
@@ -127,8 +130,6 @@ class ProcurementAdvisorController extends Controller
             'existing_purchases.*.low_usage'    => 'nullable|numeric|min:0',
             'existing_purchases.*.friday_usage' => 'nullable|numeric|min:0',
             'existing_purchases.*.rate'         => 'nullable|numeric|min:0',
-
-
             'existing_purchases.*.mid_rate'     => 'nullable|numeric|min:0',
             'existing_purchases.*.peak_rate'    => 'nullable|numeric|min:0',
             'existing_purchases.*.low_rate'     => 'nullable|numeric|min:0',
@@ -136,16 +137,17 @@ class ProcurementAdvisorController extends Controller
             'flat_purchase_type'                => 'nullable|integer',
             'slot_purchase_type'                => 'nullable|integer',
 
-            'custom_rates' => 'nullable|array',
-            'offer_rates.flat'      => 'nullable|numeric|min:0|required_if:allowed.flat,1',
-            'offer_rates.mid'       => 'nullable|numeric|min:0|required_if:allowed.slot,1',
-            'offer_rates.peak'      => 'nullable|numeric|min:0|required_if:allowed.slot,1',
-            'offer_rates.low'       => 'nullable|numeric|min:0|required_if:allowed.slot,1',
-            'offer_rates.renewable' => 'nullable|numeric|min:0|required_if:allowed.renewable,1',
+            'custom_rates'          => 'nullable|array',
+            'offer_rates.flat'      => 'nullable|numeric|gt:0|required_if:allowed.flat,1',
+            'offer_rates.mid'       => 'nullable|numeric|gt:0|required_if:allowed.slot,1',
+            'offer_rates.peak'      => 'nullable|numeric|gt:0|required_if:allowed.slot,1',
+            'offer_rates.low'       => 'nullable|numeric|gt:0|required_if:allowed.slot,1',
+            'offer_rates.renewable' => 'nullable|numeric|gt:0|required_if:allowed.renewable,1',
 
-        ]
-
-        , [
+            'include_friday_in_flat' => 'nullable|boolean',
+            'enforce_basket'         => 'nullable|boolean',
+            'zero_grid_supply'       => 'nullable|boolean',
+        ], [
             'offer_rates.flat.required_if'      => 'در صورت مجاز بودن بار ثابت، وارد کردن نرخ پیشنهادی بار ثابت الزامی است.',
             'offer_rates.mid.required_if'       => 'در صورت مجاز بودن بار بازه‌ای، وارد کردن نرخ بازه‌ای میان‌باری الزامی است.',
             'offer_rates.peak.required_if'      => 'در صورت مجاز بودن بار بازه‌ای، وارد کردن نرخ بازه‌ای اوج‌بار الزامی است.',
@@ -188,8 +190,15 @@ class ProcurementAdvisorController extends Controller
         ];
         $validated['include_friday_in_flat'] = $request->boolean('include_friday_in_flat');
         $validated['enforce_basket']         = $request->boolean('enforce_basket');
+        $validated['zero_grid_supply']       = $request->boolean('zero_grid_supply');
 
-        $result = $optimizer->optimize($customer, $baseRates, $validated);
+        try {
+            $result = $optimizer->optimize($customer, $baseRates, $validated);
+        } catch (InvalidArgumentException $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['zero_grid_supply' => $e->getMessage()]);
+        }
 
         return view('procurement.advisor', compact(
             'customers',
@@ -211,5 +220,104 @@ class ProcurementAdvisorController extends Controller
             }
         }
         return $data;
+    }
+
+    public function compareIndex()
+    {
+        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
+        $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+
+        return view('procurement.compare', compact('customers', 'periods'));
+    }
+
+    public function compareRun(
+        Request $request,
+        ScenarioComparisonService $comparator,
+        PeriodRateService $rateService
+    ) {
+        $request->replace($this->stripCommas($request->all()));
+
+        $validated = $request->validate([
+            'customer_id'         => 'required|exists:customers,id',
+            'period_id'           => 'required|exists:periods,id',
+            'contract_power'      => 'nullable|numeric|min:0',
+            'use_power'           => 'nullable|numeric|min:0',
+            'reactive_use'        => 'nullable|numeric|min:0',
+            'apply_abuse_penalty' => 'nullable|boolean',
+
+            'daily_hours.mid'    => 'required|numeric|min:0|max:24',
+            'daily_hours.peak'   => 'required|numeric|min:0|max:24',
+            'daily_hours.low'    => 'required|numeric|min:0|max:24',
+            'daily_hours.friday' => 'required|numeric|min:0|max:24',
+
+            'consumption.mid'    => 'required|numeric|min:0',
+            'consumption.peak'   => 'required|numeric|min:0',
+            'consumption.low'    => 'required|numeric|min:0',
+            'consumption.friday' => 'nullable|numeric|min:0',
+
+            'existing_purchases'                => 'nullable|array',
+            'existing_purchases.*.type'         => 'required|integer',
+            'existing_purchases.*.mid_usage'    => 'nullable|numeric|min:0',
+            'existing_purchases.*.peak_usage'   => 'nullable|numeric|min:0',
+            'existing_purchases.*.low_usage'    => 'nullable|numeric|min:0',
+            'existing_purchases.*.friday_usage' => 'nullable|numeric|min:0',
+            'existing_purchases.*.rate'         => 'nullable|numeric|min:0',
+            'existing_purchases.*.mid_rate'     => 'nullable|numeric|min:0',
+            'existing_purchases.*.peak_rate'    => 'nullable|numeric|min:0',
+            'existing_purchases.*.low_rate'     => 'nullable|numeric|min:0',
+            'existing_purchases.*.friday_rate'  => 'nullable|numeric|min:0',
+
+            'custom_rates'           => 'nullable|array',
+            'offer_rates.flat'       => 'nullable|numeric|min:0',
+            'offer_rates.mid'        => 'nullable|numeric|min:0',
+            'offer_rates.peak'       => 'nullable|numeric|min:0',
+            'offer_rates.low'        => 'nullable|numeric|min:0',
+            'offer_rates.renewable'  => 'nullable|numeric|min:0|required_if:include_renewable,1',
+            'include_friday_in_flat' => 'nullable|boolean',
+            'include_renewable'      => 'nullable|boolean',
+        ], [
+            'offer_rates.renewable.required_if' => 'در صورت فعال بودن گزینه «لحاظ کردن برق تجدیدپذیر»، وارد کردن نرخ پیشنهادی تجدیدپذیر الزامی است.',
+        ]);
+
+        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
+        $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+
+        $customer = Customer::findOrFail($validated['customer_id']);
+        $period   = Period::findOrFail($validated['period_id']);
+
+        $ratePackage = $rateService->getRatesForCustomerAndPeriod($customer->id, $period->id);
+        $baseRates   = $ratePackage['rates'] ?? [];
+
+        $dayCount    = (int) ($validated['custom_rates']['day_count'] ?? $baseRates['day_count'] ?? 30);
+        $fridayCount = (int) ($validated['custom_rates']['friday_count'] ?? $baseRates['friday_count'] ?? 4);
+
+        $dailyMid    = (float) $validated['daily_hours']['mid'];
+        $dailyPeak   = (float) $validated['daily_hours']['peak'];
+        $dailyLow    = (float) $validated['daily_hours']['low'];
+        $dailyFriday = (float) $validated['daily_hours']['friday'];
+
+        $fridayMonthlyHours = $dailyFriday * $fridayCount;
+        $peakMonthlyHours   = max(0.0, ($dailyPeak * $dayCount) - $fridayMonthlyHours);
+
+        $validated['hours'] = [
+            'mid'    => $dailyMid * $dayCount,
+            'peak'   => $peakMonthlyHours,
+            'low'    => $dailyLow * $dayCount,
+            'friday' => $fridayMonthlyHours,
+        ];
+
+        $validated['include_friday_in_flat'] = $request->boolean('include_friday_in_flat');
+        $validated['include_renewable']      = $request->boolean('include_renewable');
+
+        $comparison = $comparator->compare($customer, $baseRates, $validated);
+
+        return view('procurement.compare', compact(
+            'customers',
+            'periods',
+            'customer',
+            'period',
+            'comparison',
+            'validated'
+        ));
     }
 }

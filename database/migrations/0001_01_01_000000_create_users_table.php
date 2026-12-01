@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('name')->nullable();
             $table->string('mobile')->unique();
+            $table->string('email')->unique()->nullable();
             $table->timestamp('sms_send_at')->nullable();
             $table->string('sms_code')->nullable();
             $table->rememberToken();

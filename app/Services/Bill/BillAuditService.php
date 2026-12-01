@@ -15,7 +15,6 @@ class BillAuditService
 
     public function audit(BillResult $bill): BillAuditResult
     {
-        // ۱. ابتدا بررسی می‌کنیم آیا در دیتابیس برای این مصرف/دوره، قبض واحد (unified) ثبت شده است یا خیر
         $unifiedBill = $this->resolveOfficialBill($bill, 'unified');
 
         $structureType = (int) (
@@ -28,7 +27,6 @@ class BillAuditService
             return $this->auditUnifiedBill($bill, $unifiedBill);
         }
 
-        // سناریوی اول: دو قبض مجزای انرژی و ترانزیت
         $energyAudit  = $this->auditEnergyBill($bill);
         $transitAudit = $this->auditTransitBill($bill);
 
@@ -51,7 +49,7 @@ class BillAuditService
     }
 
     /**
-     * ممیزی قبض واحد تجمیعی (ترانزیت، مالیات و ماده ۱۶ در یک فاکتور)
+     * ممیزی قبض واحد تجمیعی
      */
     protected function auditUnifiedBill(BillResult $bill, ?OfficialBill $preloadedBill = null): BillAuditResult
     {
@@ -59,9 +57,7 @@ class BillAuditService
             ?? $this->resolveOfficialBill($bill, 'unified')
             ?? $this->resolveOfficialBill($bill, 'energy');
 
-        // در صورتحساب واحد، ترانزیت و انرژی در کل محاسبات یکجا جمع می‌شوند
-        $calcTransitBase = (float) ($bill->transit?->price() ?? $bill->transitPrice ?? 0);
-        $calcPayable     = (float) $bill->totalPrice();
+        $calcPayable = (float) $bill->totalPrice();
 
         if (!$officialBill || $officialBill->items->isEmpty()) {
             return new BillAuditResult(
@@ -82,36 +78,9 @@ class BillAuditService
             );
         }
 
-        $itemsMap = $officialBill->items->keyBy('key_name');
-        $getVal   = fn($k, ...$fallbacks) => $this->pickAmount($itemsMap, $k, ...$fallbacks);
-
-        $offPayable = $getVal('total_payable', 'payable_amount') ?: (float) $officialBill->total_amount;
-
-        // ماده ۱۶ با پشتیبانی از کلیدهای جایگزین
-        $offRenewable  = $getVal('renewable_price', 'made16_price', 'made16', 'green_price');
-        $calcRenewable = (float) ($bill->renewablePrice ?? 0);
-
-        // ترانزیت مندرج در قبض واحد
-        $offTransitCost = $getVal('transit_cost', 'transit_base_price', 'transit_amount');
-
-        $items = collect([
-            $this->buildItem('بهای انرژی شبکه (نیابت)',            $getVal('energy_price', 'niabat'), (float) $bill->niabatPrice),
-            $this->buildItem('مابه‌التفاوت اجرای مقررات',           $getVal('difference_price'),       (float) $bill->differencePrice),
-            $this->buildItem('ماده ۱۶ قانون جهش (تجدیدپذیر)',       $offRenewable,                     $calcRenewable),
-            $this->buildItem('سوخت نیروگاهی (تبصره ۱۴)',            $getVal('fuel_price'),             (float) $bill->powerPlantFuelPrice),
-            $this->buildItem('هزینه ترانزیت مندرج در فاکتور',      $offTransitCost,                   $calcTransitBase),
-            $this->buildItem('آبونمان',                           $getVal('abonman'),                (float) $bill->abonmanPrice),
-            $this->buildItem('جریمه تجاوز از قدرت (دیماند)',       $getVal('abuse_power_price'),      (float) $bill->abuseOfPowerPrice),
-            $this->buildItem('بهای توان راکتیو',                   $getVal('reactive_price'),         (float) $bill->reactivePrice),
-            $this->buildItem('عوارض برق تجمیعی (۱۰٪)',             $getVal('charge'),                 (float) $bill->chargePrice),
-            $this->buildItem('مالیات بر ارزش افزوده تجمیعی (۱۰٪)',   $getVal('tax'),                    (float) $bill->taxPrice),
-        ]);
-
-        if ($offDebt = $getVal('debt')) {
-            $items->push($this->buildItem('بدهی قبلی کل', $offDebt, (float) ($bill->consum?->debt ?? 0)));
-        }
-
-        $items->push($this->buildItem('مبلغ نهایی قابل پرداخت قبض واحد', $offPayable, $calcPayable, isGrand: true));
+        $itemsMap   = $officialBill->items->keyBy('key_name');
+        $offPayable = $this->pickAmount($itemsMap, 'total_payable', 'payable_amount') ?: (float) $officialBill->total_amount;
+        $items      = $this->buildEnergyItems($bill, $itemsMap, $offPayable, $calcPayable, isUnified: true);
 
         $discrepancy = abs($offPayable - $calcPayable);
         $percentDiff = ($offPayable > 0) ? ($discrepancy / $offPayable) * 100 : 0.0;
@@ -141,40 +110,23 @@ class BillAuditService
     protected function auditEnergyBill(BillResult $bill): array
     {
         $officialBill = $this->resolveOfficialBill($bill, 'energy');
+        $calcPayable  = (float) $bill->totalPrice();
 
         if (!$officialBill || $officialBill->items->isEmpty()) {
             return [
                 'has_bill'           => false,
                 'bill_number'        => null,
                 'official_payable'   => 0.0,
-                'calculated_payable' => (float) $bill->totalPrice(),
+                'calculated_payable' => $calcPayable,
                 'discrepancy'        => 0.0,
                 'is_audited'         => false,
                 'items'              => collect(),
             ];
         }
 
-        $itemsMap = $officialBill->items->keyBy('key_name');
-        $getVal   = fn($k, ...$fallbacks) => $this->pickAmount($itemsMap, $k, ...$fallbacks);
-
-        $offPayable  = $getVal('total_payable', 'payable_amount') ?: (float) $officialBill->total_amount;
-        $calcPayable = (float) $bill->totalPrice();
-
-        $offRenewable  = $getVal('renewable_price', 'made16_price', 'made16', 'green_price');
-        $calcRenewable = (float) ($bill->renewablePrice ?? 0);
-
-        $items = collect([
-            $this->buildItem('بهای انرژی شبکه (نیابت)',       $getVal('energy_price', 'niabat'), (float) $bill->niabatPrice),
-            $this->buildItem('مابه‌التفاوت اجرای مقررات',      $getVal('difference_price'),       (float) $bill->differencePrice),
-            $this->buildItem('ماده ۱۶ قانون جهش (تجدیدپذیر)',  $offRenewable,                     $calcRenewable),
-            $this->buildItem('سوخت نیروگاهی (تبصره ۱۴)',       $getVal('fuel_price'),             (float) $bill->powerPlantFuelPrice),
-            $this->buildItem('آبونمان',                      $getVal('abonman'),                (float) $bill->abonmanPrice),
-            $this->buildItem('جریمه تجاوز از قدرت (دیماند)',  $getVal('abuse_power_price'),      (float) $bill->abuseOfPowerPrice),
-            $this->buildItem('بهای توان راکتیو',              $getVal('reactive_price'),         (float) $bill->reactivePrice),
-            $this->buildItem('عوارض برق (۱۰٪)',              $getVal('charge'),                 (float) $bill->chargePrice),
-            $this->buildItem('مالیات بر ارزش افزوده (۱۰٪)',    $getVal('tax'),                    (float) $bill->taxPrice),
-            $this->buildItem('مبلغ نهایی قابل پرداخت',        $offPayable,                       $calcPayable, isGrand: true),
-        ]);
+        $itemsMap   = $officialBill->items->keyBy('key_name');
+        $offPayable = $this->pickAmount($itemsMap, 'total_payable', 'payable_amount') ?: (float) $officialBill->total_amount;
+        $items      = $this->buildEnergyItems($bill, $itemsMap, $offPayable, $calcPayable, isUnified: false);
 
         $discrepancy = abs($offPayable - $calcPayable);
         $percentDiff = ($offPayable > 0) ? ($discrepancy / $offPayable) * 100 : 0.0;
@@ -192,25 +144,98 @@ class BillAuditService
     }
 
     /**
-     * ممیزی فاکتور ترانزیت در ساختار دو قبض مجزا
+     * ساخت اقلام ممیزی (صرفاً اقلام محاسباتی و تعرفه‌ای بدون اقلام انتقالی دستی)
+     */
+    protected function buildEnergyItems(
+        BillResult $bill,
+        Collection $itemsMap,
+        float $offPayable,
+        float $calcPayable,
+        bool $isUnified
+    ): Collection {
+        $getVal = fn (string $k, string ...$fallbacks): float => $this->pickAmount($itemsMap, $k, ...$fallbacks);
+
+        $offUnused  = $getVal('unused_deduction', 'unused_credit', 'purchase_credit', 'buyback_credit');
+        $calcUnused = (float) ($bill->unUsedPurchaseDeduction ?? 0.0);
+
+        if ($offUnused < 0 && $calcUnused > 0) {
+            $calcUnused = -1 * $calcUnused;
+        } elseif ($offUnused === 0.0 && $calcUnused > 0) {
+            $calcUnused = -1 * $calcUnused;
+        }
+
+        $offRenewable = $getVal('renewable_price', 'made16_price', 'made16', 'green_price');
+
+        $items = collect([
+            $this->buildItem('بهای انرژی شبکه (نیابت)',      $getVal('energy_price', 'niabat'), (float) $bill->niabatPrice),
+            $this->buildItem('مابه‌التفاوت اجرای مقررات',     $getVal('difference_price'),       (float) $bill->differencePrice),
+            $this->buildItem('ماده ۱۶ قانون جهش (تجدیدپذیر)', $offRenewable,                     (float) $bill->renewablePrice),
+            $this->buildItem('سوخت نیروگاهی (تبصره ۱۴)',      $getVal('fuel_price'),             (float) $bill->powerPlantFuelPrice),
+        ]);
+
+        if ($isUnified) {
+            $offTransitCost  = $getVal('transit_cost', 'transit_base_price', 'transit_amount');
+            $calcTransitBase = $bill->transit ? (float) $bill->transit->price() : (float) $bill->transitPrice;
+            $items->push($this->buildItem('هزینه ترانزیت مندرج در فاکتور', $offTransitCost, $calcTransitBase));
+        }
+
+        $items->push(
+            $this->buildItem('آبونمان',                      $getVal('abonman'),           (float) $bill->abonmanPrice),
+            $this->buildItem('جریمه تجاوز از قدرت (دیماند)', $getVal('abuse_power_price'), (float) $bill->abuseOfPowerPrice),
+            $this->buildItem('بهای توان راکتیو',             $getVal('reactive_price'),    (float) $bill->reactivePrice)
+        );
+
+        if (abs($offUnused) > 0.001 || abs($calcUnused) > 0.001) {
+            $items->push($this->buildItem('بستانکاری بازخرید عدم مصرف', $offUnused, $calcUnused));
+        }
+
+        $items->push(
+            $this->buildItem($isUnified ? 'عوارض برق تجمیعی (۱۰٪)' : 'عوارض برق (۱۰٪)',                   $getVal('charge'), (float) $bill->chargePrice),
+            $this->buildItem($isUnified ? 'مالیات بر ارزش افزوده تجمیعی (۱۰٪)' : 'مالیات بر ارزش افزوده (۱۰٪)', $getVal('tax'),    (float) $bill->taxPrice)
+        );
+
+        // صورتحساب دوره جاری
+        $offCurrentTotal  = $getVal('current_total');
+        $calcCurrentTotal = (float) $bill->currentPeriodTotal();
+        if (abs($offCurrentTotal) > 0.001) {
+            $items->push($this->buildItem('صورتحساب دوره جاری', $offCurrentTotal, $calcCurrentTotal, isTotal: true));
+        }
+
+        // مبلغ نهایی قابل پرداخت
+        $items->push($this->buildItem(
+            $isUnified ? 'مبلغ نهایی قابل پرداخت قبض واحد' : 'مبلغ نهایی قابل پرداخت',
+            $offPayable,
+            $calcPayable,
+            isGrand: true
+        ));
+
+        return $items;
+    }
+
+    /**
+     * ممیزی فاکتور ترانزیت در ساختار دو قبض مجزا (بدون ردیف تعدیلات دستی)
+     */
+    /**
+     * ممیزی فاکتور ترانزیت در ساختار دو قبض مجزا (با احتساب بدهی ترانزیت در جمع نهایی)
      */
     protected function auditTransitBill(BillResult $bill): array
     {
         $officialBill = $this->resolveOfficialBill($bill, 'transit');
 
-        $transitObj       = $bill->transit ?? null;
-        $calcTransitBase  = $transitObj ? (float) $transitObj->price() : (float) ($bill->transitPrice ?? 0);
-        $calcTransitTax   = $transitObj ? (float) $transitObj->tax() : (float) ($bill->transitTax() ?? 0);
-        $calcTransitAdj   = $transitObj ? (float) $transitObj->adjustment() : (float) ($bill->consum?->transit_adjustment ?? 0);
-        $calcTransitTotal = $transitObj ? (float) $transitObj->totalPrice() : (float) ($bill->transitTotalPrice() ?? 0);
-        $calcTransitRate  = $transitObj ? (float) $transitObj->rate() : (float) ($bill->rate?->rate['transit_rate'] ?? 841932);
+        $transitObj      = $bill->transit ?? null;
+        $calcTransitBase = $transitObj ? (float) $transitObj->price() : (float) $bill->transitPrice;
+        $calcTransitTax  = $transitObj ? (float) $transitObj->tax() : (float) $bill->transitTax();
+        $calcTransitRate = $transitObj ? (float) $transitObj->rate() : (float) ($bill->rate?->rate['transit_rate'] ?? 841932);
+        $baseTransitSum  = $transitObj ? (float) $transitObj->totalPrice() : (float) $bill->transitTotalPrice();
 
         if (!$officialBill || $officialBill->items->isEmpty()) {
+            $calcWithDebt = $baseTransitSum + (float) $bill->transitDebt();
+
             return [
                 'has_bill'           => false,
                 'bill_number'        => null,
                 'official_payable'   => 0.0,
-                'calculated_payable' => $calcTransitTotal,
+                'calculated_payable' => $calcWithDebt,
                 'discrepancy'        => 0.0,
                 'is_audited'         => false,
                 'items'              => collect(),
@@ -218,25 +243,25 @@ class BillAuditService
         }
 
         $itemsMap = $officialBill->items->keyBy('key_name');
-        $getVal   = fn($k, ...$fallbacks) => $this->pickAmount($itemsMap, $k, ...$fallbacks);
+        $getVal   = fn (string $k, string ...$fallbacks): float => $this->pickAmount($itemsMap, $k, ...$fallbacks);
 
-        $offRate    = $getVal('transit_rate');
-        $offBase    = $getVal('transit_base_price', 'transit_cost');
-        $offTax     = $getVal('transit_tax');
-        $offAdj     = $getVal('transit_adjustment', 'adjustment');
-        $offPayable = $getVal('transit_total_payable', 'total_payable') ?: (float) $officialBill->total_amount;
+        $offRate        = $getVal('transit_rate');
+        $offBase        = $getVal('transit_base_price', 'transit_cost');
+        $offTax         = $getVal('transit_tax');
+        $offTransitDebt = $getVal('transit_debt', 'debt', 'previous_debt');
+        $offPayable     = $getVal('transit_total_payable', 'total_payable') ?: (float) $officialBill->total_amount;
+
+        // لحاظ کردن بدهی قبلی ترانزیت (از رکورد مصرف یا اقلام رسمی ترانزیت) بدون دوباره‌شماری
+        $billTransitDebt  = (float) $bill->transitDebt();
+        $effectiveDebt    = ($billTransitDebt != 0.0) ? $billTransitDebt : $offTransitDebt;
+        $calcTransitTotal = $baseTransitSum + $effectiveDebt;
 
         $items = collect([
-            $this->buildItem('نرخ تعرفه ترانزیت',        $offRate, $calcTransitRate, unit: 'ریال/kW'),
-            $this->buildItem('هزینه ترانزیت خالص',       $offBase, $calcTransitBase),
-            $this->buildItem('مالیات ارزش افزوده (۱۰٪)', $offTax,  $calcTransitTax),
+            $this->buildItem('نرخ تعرفه ترانزیت',          $offRate,    $calcTransitRate, unit: 'ریال/kW'),
+            $this->buildItem('هزینه ترانزیت خالص',         $offBase,    $calcTransitBase),
+            $this->buildItem('مالیات ارزش افزوده (۱۰٪)',   $offTax,     $calcTransitTax),
+            $this->buildItem('مبلغ کل قابل پرداخت ترانزیت', $offPayable, $calcTransitTotal, isGrand: true),
         ]);
-
-        if ($offAdj != 0 || $calcTransitAdj != 0) {
-            $items->push($this->buildItem('تعدیلات فاکتور ترانزیت', $offAdj, $calcTransitAdj));
-        }
-
-        $items->push($this->buildItem('مبلغ کل قابل پرداخت ترانزیت', $offPayable, $calcTransitTotal, isGrand: true));
 
         $discrepancy = abs($offPayable - $calcTransitTotal);
         $percentDiff = ($offPayable > 0) ? ($discrepancy / $offPayable) * 100 : 0.0;
@@ -253,15 +278,10 @@ class BillAuditService
         ];
     }
 
-    /**
-     * واکشی قطعی رکورد صورتحساب رسمی از تمام منابع ممکن در آبجکت BillResult یا Request
-     */
     protected function resolveOfficialBill(BillResult $bill, string $type): ?OfficialBill
     {
-        // برای قبض واحد فقط دنبال unified می‌گردیم تا در متد audit() با قبض انرژی قدیمی اشتباه نشود
         $typesToSearch = [$type];
 
-        // ۱. استخراج مستقیم consumption_id از آبجکت یا پارامترهای URL/Route
         $consumptionId = $bill->consum?->id
             ?? $bill->consumption?->id
             ?? $bill->consumption_id
@@ -281,7 +301,6 @@ class BillAuditService
             }
         }
 
-        // ۲. استخراج customer_id و period_id از آبجکت یا Request
         $customerId = $bill->customer?->id
             ?? $bill->consum?->customer_id
             ?? $bill->customer_id
@@ -314,7 +333,6 @@ class BillAuditService
             }
         }
 
-        // ۳. فال‌بک نهایی اگر فقط customer_id موجود بود (مثلاً در شبیه‌ساز یا محاسبه سریع بدون ذخیره دوره)
         if ($customerId && !$periodId) {
             return OfficialBill::with('items')
                 ->where('customer_id', (int) $customerId)
@@ -326,7 +344,7 @@ class BillAuditService
         return null;
     }
 
-    protected function pickAmount(Collection $itemsMap, string $keyName, ...$fallbackKeys): float
+    protected function pickAmount(Collection $itemsMap, string $keyName, string ...$fallbackKeys): float
     {
         if ($item = $itemsMap->get($keyName)) {
             return (float) $item->amount;
@@ -347,22 +365,23 @@ class BillAuditService
         bool $isGrand = false,
         string $unit = 'ریال'
     ): array {
-        $diff      = $calc - $official;
-        $absDiff   = abs($diff);
-        $tolerance = $isGrand ? self::TOLERANCE_PAYABLE : self::TOLERANCE_DEFAULT;
+        $diff        = $calc - $official;
+        $absDiff     = abs($diff);
+        $absOfficial = abs($official);
+        $tolerance   = $isGrand ? self::TOLERANCE_PAYABLE : self::TOLERANCE_DEFAULT;
 
-        if ($official <= 0 && $calc > $tolerance) {
+        if ($absOfficial <= 0.001 && $absDiff > $tolerance) {
             $percentDiff = 100.0;
             $status      = 'mismatch';
             $statusLabel = 'مغایرت';
             $isMatched   = false;
-        } elseif ($official <= 0 && $calc <= $tolerance) {
+        } elseif ($absOfficial <= 0.001 && $absDiff <= $tolerance) {
             $percentDiff = 0.0;
             $status      = 'matched';
             $statusLabel = 'منطبق';
             $isMatched   = true;
         } else {
-            $percentDiff = ($absDiff / $official) * 100;
+            $percentDiff = ($absDiff / $absOfficial) * 100;
 
             if ($absDiff <= $tolerance) {
                 $status      = 'matched';

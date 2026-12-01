@@ -58,7 +58,9 @@ class ExecutiveSummarySheet implements FromArray, WithTitle, ShouldAutoSize, Wit
             ['مصرف راکتیو کل (kVARh)', round($bill->reactiveKvarh()), 'ضریب توان (Cos Phi)', round($bill->cosPhi(), 3)],
             ['ضریب زیان راکتیو', round((float) ($bill->details['loss_factor'] ?? 0), 4), 'وضعیت بانک خازنی', $bill->isReactiveHealthy() ? 'مطلوب (بدون جریمه)' : 'مشمول جریمه راکتیو'],
             ['قدرت مجاز قراردادی (kW)', round($bill->contractPower()), 'دیماند ماکزیمم دوره (kW)', round($bill->maxDemand())],
-            ['مازاد دیماند (kW)', round($bill->excessDemand()), 'وضعیت دیماند', $bill->hasDemandAbuse() ? 'مشمول جریمه تجاوز از قدرت' : 'منطبق بر قرارداد'],
+            ['مازاد دیماند (kW)', round($bill->excessDemand()), 'وضعیت دیماند', $bill->hasDemandAbuse()
+                ? ($bill->hasDemandPenalty() ? 'تجاوز از قدرت؛ جریمه محاسبه شد' : 'تجاوز از قدرت؛ جریمه اعمال نشد')
+                : 'منطبق بر قرارداد'],
             ['توان متوسط دوره (kW)', round($bill->consum->averageKWhPerHour($periodDays), 2), 'ضریب بار (Load Factor %)', round($bill->loadFactor(), 2)],
             ['وضعیت بهره‌وری بار', $lfSummary['status_label'] ?? '-', 'وضعیت ممیزی اسناد رسمی', $auditStatusText],
             ['بهای تمام‌شده هر kWh (ریال)', round((float) $costPerKw->cost(), 1), 'صرفه‌جویی در انرژی شبکه (%)', round((float) $profit->electricPriceBenefitPercent(), 2)],
@@ -92,7 +94,10 @@ class ExecutiveSummarySheet implements FromArray, WithTitle, ShouldAutoSize, Wit
         $rows[] = ['مابه‌التفاوت اجرای مقررات', round($bill->differencePrice), 'صورتحساب انرژی', ''];
         $rows[] = ['آبونمان', round($bill->abonmanPrice), 'صورتحساب انرژی', ''];
         $rows[] = ['عوارض برق (۱۰٪)', round($bill->chargePrice), 'صورتحساب انرژی', ''];
-        $rows[] = ['تجاوز از قدرت (دیماند)', round($bill->abuseOfPowerPrice), 'صورتحساب انرژی', $bill->hasDemandAbuse() ? 'مازاد مصرف دیماند' : 'بدون جریمه'];
+        $demandStatus = $bill->hasDemandAbuse()
+            ? ($bill->hasDemandPenalty() ? 'مازاد دیماند؛ جریمه محاسبه شد' : 'مازاد دیماند؛ جریمه لحاظ نشده')
+            : 'بدون تجاوز و جریمه';
+        $rows[] = ['تجاوز از قدرت (دیماند)', round($bill->abuseOfPowerPrice), 'صورتحساب انرژی', $demandStatus];
         $rows[] = ['ماده ۱۶ قانون جهش تولید (تجدیدپذیر)', round($bill->renewablePrice), 'صورتحساب انرژی', ''];
         $rows[] = ['سوخت نیروگاهی (تبصره ۱۴)', round($bill->powerPlantFuelPrice), 'صورتحساب انرژی', ''];
         $rows[] = ['بهای توان راکتیو', round($bill->reactivePrice), 'صورتحساب انرژی', ''];

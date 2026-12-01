@@ -12,7 +12,8 @@ class BillReportAssembler
 {
     public function __construct(
         protected CustomerBillService $billService,
-        protected BillAuditService $auditService
+        protected BillAuditService $auditService,
+        protected BillNarrativeAnalyzer $narrativeAnalyzer
     ) {}
 
     /**
@@ -35,19 +36,34 @@ class BillReportAssembler
 
         $bill             = $this->billService->calculateForConsumption($consumption);
         $change           = $this->billService->consumptionChangePercent($consumption);
+        $customer         = $consumption->customer;
+        $period           = $consumption->period;
         $profit           = new PurchaseProfit($bill);
         $costPerKw        = new CostPerKW($bill);
         $rate             = $bill->rate;
-        $diffCalculator   = new DifferenceCalculator($bill->rate, $bill->consum, $bill->purchases);
-        $niabatCalculator = new Niabat($bill->rate, $bill->consum, $bill->purchases);
+        $diffCalculator   = new DifferenceCalculator($rate, $bill->consum, $bill->purchases);
+        $niabatCalculator = $this->resolveNiabatCalculator($bill, $rate);
         $audit            = $this->auditService->audit($bill);
+
+        $periodLabel = $period ? ($period->name ?? ($period->month_name . ' ' . $period->year)) : '';
+
+        $analysis = $this->narrativeAnalyzer->analyze(
+            bill:          $bill,
+            profit:        $profit,
+            costPerKw:     $costPerKw,
+            audit:         $audit,
+            rate:          $rate,
+            changePercent: $change !== null ? (float) $change : null,
+            customerName:  $customer->name ?? '',
+            periodLabel:   $periodLabel
+        );
 
         return [
             'bill'             => $bill,
             'rows'             => $this->timeBandRows(),
             'change'           => $change,
-            'customer'         => $consumption->customer,
-            'period'           => $consumption->period,
+            'customer'         => $customer,
+            'period'           => $period,
             'consumption'      => $consumption,
             'profit'           => $profit,
             'costPerKw'        => $costPerKw,
@@ -55,7 +71,32 @@ class BillReportAssembler
             'diffCalculator'   => $diffCalculator,
             'niabatCalculator' => $niabatCalculator,
             'audit'            => $audit,
+            'analysis'         => $analysis,
         ];
+    }
+
+    /**
+     * شناسایی و ساخت نمونه محاسبه‌گر نیابت بر اساس ساختار کلاس‌های پروژه
+     */
+    protected function resolveNiabatCalculator(object $bill, ?Rate $rate): object
+    {
+        if (isset($bill->niabat) && is_object($bill->niabat)) {
+            return $bill->niabat;
+        }
+
+        $candidates = [
+            \App\Services\Report\NiabatCalculator::class,
+            \App\Services\Bill\Niabat::class,
+            \App\Services\NiabatCalculator::class,
+        ];
+
+        foreach ($candidates as $class) {
+            if (class_exists($class)) {
+                return new $class($rate, $bill->consum, $bill->purchases);
+            }
+        }
+
+        throw new \RuntimeException('کلاس محاسبه‌گر نیابت (NiabatCalculator / Niabat) در مسیر سرویس‌ها یافت نشد.');
     }
 
     /**

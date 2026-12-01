@@ -58,8 +58,65 @@
     <!-- Swiper -->
     <link href="{{ asset('assets/libs/swiper/swiper-bundle.min.css') }}"
           rel="stylesheet">
+
     <link rel="stylesheet"
           href="{{ asset('assets/vendor/toastr/toastr.min.css') }}">
+
+    <!-- استایل اختصاصی دراپ‌داون‌های قابل جستجو (Choices.js RTL) -->
+    <style>
+        .choices {
+            margin-bottom: 0;
+            font-family: inherit;
+            direction: rtl;
+            text-align: right;
+        }
+        .choices__inner {
+            min-height: 38px;
+            padding: 4px 12px 4px 32px !important;
+            background-color: #ffffff;
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+        }
+        .is-focused .choices__inner,
+        .is-open .choices__inner {
+            border-color: #143d2b;
+            box-shadow: 0 0 0 0.2rem rgba(20, 61, 43, 0.15);
+        }
+        .choices[data-type*="select-one"]::after {
+            right: auto;
+            left: 11.5px;
+        }
+        .choices[data-type*="select-one"] .choices__button {
+            right: auto;
+            left: 26px;
+        }
+        .choices__list--dropdown {
+            z-index: 1055 !important;
+            border-color: #cbd5e1;
+            border-radius: 0.375rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        .choices__list--dropdown .choices__input {
+            background-color: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 12.5px;
+            padding: 8px 12px;
+            text-align: right;
+        }
+        .choices__list--dropdown .choices__item {
+            font-size: 13px;
+            padding: 8px 12px;
+            text-align: right;
+        }
+        .choices__list--dropdown .choices__item--selectable.is-highlighted {
+            background-color: #e8f5e9;
+            color: #143d2b;
+            font-weight: 600;
+        }
+    </style>
 
     @stack('styles')
 
@@ -73,6 +130,7 @@
     </div>
 </div>
 <!-- /Loader -->
+
 <div class="page">
 
     @include('layouts.partials.header')
@@ -83,21 +141,13 @@
 
         <div class="container-fluid">
             @if ($errors->any())
-
                 <div class="alert alert-danger">
-
                     <ul class="mb-0">
-
                         @foreach ($errors->all() as $error)
-
                             <li>{{ $error }}</li>
-
                         @endforeach
-
                     </ul>
-
                 </div>
-
             @endif
 
             @yield('content')
@@ -105,6 +155,7 @@
         </div>
 
     </div>
+
     <!-- Scroll To Top -->
     <div class="scrollToTop">
         <span class="arrow"><i class="ri-arrow-up-s-fill fs-20"></i></span>
@@ -146,8 +197,6 @@
 <!-- Swiper -->
 <script src="{{ asset('assets/libs/swiper/swiper-bundle.min.js') }}"></script>
 
-
-
 <!-- Sticky -->
 <script src="{{ asset('assets/js/sticky.js') }}"></script>
 
@@ -157,52 +206,63 @@
 <!-- Custom -->
 <script src="{{ asset('assets/js/custom.js') }}"></script>
 
-<!-- Theme Switcher -->
-
+<!-- Toastr -->
 <script src="{{ asset('assets/vendor/toastr/toastr.min.js') }}"></script>
-@if(session('success'))
-
-    <script>
-        toastr.success("{{ session('success') }}");
-    </script>
-
-@endif
-
-@if(session('error'))
-
-    <script>
-        toastr.error("{{ session('error') }}");
-    </script>
-
-@endif
-
-@if(session('warning'))
-
-    <script>
-        toastr.warning("{{ session('warning') }}");
-    </script>
-
-@endif
-
-@if(session('info'))
-
-    <script>
-        toastr.info("{{ session('info') }}");
-    </script>
-
-@endif
 <script>
-
     toastr.options = {
         "closeButton": true,
         "progressBar": true,
         "positionClass": "toast-top-left",
         "timeOut": "3000"
     };
+</script>
 
+@if(session('success'))
+    <script>toastr.success("{{ session('success') }}");</script>
+@endif
+
+@if(session('error'))
+    <script>toastr.error("{{ session('error') }}");</script>
+@endif
+
+@if(session('warning'))
+    <script>toastr.warning("{{ session('warning') }}");</script>
+@endif
+
+@if(session('info'))
+    <script>toastr.info("{{ session('info') }}");</script>
+@endif
+
+<!-- فعال‌سازی خودکار جستجو روی تمام سلکت‌باکس‌های انتخاب مشترک -->
+<script>
+    window.initSearchableSelects = function (container = document) {
+        if (typeof Choices === 'undefined') return;
+
+        container.querySelectorAll('select.searchable-select, select[name="customer_id"]').forEach((selectEl) => {
+            if (selectEl.dataset.choicesInitialized === 'true') return;
+
+            const choicesInstance = new Choices(selectEl, {
+                searchEnabled: true,
+                shouldSort: false,
+                allowHTML: false,
+                removeItemButton: selectEl.multiple,
+                itemSelectText: '',
+                noResultsText: 'موردی یافت نشد',
+                noChoicesText: 'گزینه‌ای موجود نیست',
+            });
+
+            selectEl.choicesInstance = choicesInstance;
+            selectEl.dataset.choicesInitialized = 'true';
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        window.initSearchableSelects();
+    });
 </script>
 
 @stack('scripts')
+
 </body>
 
 </html>

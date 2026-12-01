@@ -20,7 +20,7 @@ class BillController extends Controller
     ) {}
 
     /**
-     * ۱. نمایش صورتحساب تفصیلی مشترک در محیط وب
+     * ۱. نمایش صورتحساب تفصیلی مشترک در محیط وب (همراه با تحلیل مدیریتی هوشمند)
      */
     public function bill(Request $request)
     {
@@ -52,6 +52,7 @@ class BillController extends Controller
         } catch (RuntimeException $e) {
             return view('report.bill', [
                 'bill'        => null,
+                'analysis'    => null,
                 'rows'        => $rows,
                 'customers'   => $customers,
                 'periods'     => $periods,
@@ -69,7 +70,7 @@ class BillController extends Controller
     }
 
     /**
-     * ۲. خروجی قابل چاپ / PDF (قالب ۳ صفحه‌ای A4)
+     * ۲. خروجی قابل چاپ / PDF (قالب A4 همراه با تحلیل مدیریتی)
      */
     public function billPdf(Request $request)
     {
@@ -158,6 +159,10 @@ class BillController extends Controller
 
         abort_if(!$consumption, 404, 'رکورد مصرفی برای این مشترک در دوره انتخابی یافت نشد.');
 
-        return $this->reportAssembler->buildForConsumption($consumption);
+        try {
+            return $this->reportAssembler->buildForConsumption($consumption);
+        } catch (RuntimeException $e) {
+            abort(422, $e->getMessage());
+        }
     }
 }

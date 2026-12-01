@@ -2,12 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\UserManagement\CustomerAssignmentInterface;
+use App\Exceptions\UserManagement\CustomerQuotaExceededException;
+use App\Exceptions\UserManagement\NoActivePackageException;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CustomerController extends Controller
 {
+    public function __construct(
+        private readonly CustomerAssignmentInterface $assignmentService
+    ) {}
+
     public function index(Request $request)
     {
         $query = Customer::with('groups')->latest();
@@ -15,7 +23,7 @@ class CustomerController extends Controller
         // فیلتر جستجوی متنی
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('bill_identifier', 'like', "%{$search}%");
             });
@@ -33,7 +41,7 @@ class CustomerController extends Controller
 
         // فیلتر بر اساس گروه انتخابی از منوی کشویی
         if ($request->filled('group_id')) {
-            $query->whereHas('groups', function($q) use ($request) {
+            $query->whereHas('groups', function ($q) use ($request) {
                 $q->where('customer_groups.id', $request->group_id);
             });
         }
@@ -46,8 +54,19 @@ class CustomerController extends Controller
         return view('customers.index', compact('customers', 'groups'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
+        $user = $request->user();
+
+        // جلوگیری از ورود به فرم در صورتی که ظرفیت پکیج کاربر تکمیل شده باشد
+        if ($user && !$user->isSuperAdmin()) {
+            $nextCount = $user->customers()->count() + 1;
+            if (!$this->assignmentService->canAssignCount($user, $nextCount)) {
+                return redirect()->route('customers.index')
+                    ->with('error', 'پکیج فعال ندارید یا سقف مجاز تعداد مشترکین زیرمجموعه پکیج شما تکمیل شده است.');
+            }
+        }
+
         $groups = CustomerGroup::orderBy('priority')->get();
         return view('customers.create', compact('groups'));
     }
@@ -71,15 +90,30 @@ class CustomerController extends Controller
             'billing_structure_type.in'       => 'ساختار صدور صورتحساب انتخاب‌شده نامعتبر است.',
         ]);
 
-        $customer = Customer::create($validated);
+        $user = $request->user();
 
-        // اتصال گروه‌های انتخاب شده به مشترک
-        if ($request->has('group_ids')) {
-            $customer->groups()->sync($request->group_ids);
+        try {
+            DB::transaction(function () use ($validated, $request, $user) {
+                $customer = Customer::create($validated);
+
+                // اتصال گروه‌های انتخاب شده به مشترک
+                if ($request->has('group_ids')) {
+                    $customer->groups()->sync($request->group_ids);
+                }
+
+                // افزودن خودکار مشترک جدید به زیرمجموعه کاربر مدیر (یا سایر کاربران غیر مدیر ارشد)
+                if ($user && !$user->isSuperAdmin()) {
+                    $this->assignmentService->attachCustomer($user, $customer->id, $user);
+                }
+            });
+        } catch (NoActivePackageException|CustomerQuotaExceededException $e) {
+            return back()
+                ->withInput()
+                ->with('error', $e->getMessage());
         }
 
         return redirect()->route('customers.index')
-            ->with('success', 'مشترک جدید با موفقیت ثبت شد.');
+            ->with('success', 'مشترک جدید با موفقیت ثبت شد و به فهرست مشترکین شما اضافه گردید.');
     }
 
     public function edit(Customer $customer)

@@ -79,27 +79,26 @@ class CostPerKW
     public function getAllCosts(): array
     {
         $purchases = $this->bill->purchases;
+        $taxPercent = (float) ($this->bill->rate?->rate['tax_percent'] ?? 10);
 
         return [
             'هزینه دوره بدون بدهی و تعدیلات' => $this->currentPeriodCostExcludingAdjustments(),
             'ترانزیت'               => $this->getAdditionalTransitCost(),
-            'خرید بورس'             => round($purchases?->bourse()->cost() ?? 0),
-            'خرید دوجانبه'          => round($purchases?->bilateral()->cost() ?? 0),
-            'خرید بورس سبز (تابلوی سبز)' => round($purchases?->greenBourse()->cost() ?? 0),
-            'تجدیدپذیر تحت مالکیت سرمایه‌گذار' => round($purchases?->renewableInvestor()->cost() ?? 0),
-            'تجدیدپذیر غیرتحت مالکیت سرمایه‌گذار' => round($purchases?->renewableNonOwned()->cost() ?? 0),
-            'خرید تابلوی برق آزاد'  => round($purchases?->freeBoard()->cost() ?? 0),
-            'خرید برق تضمینی'       => round($purchases?->guaranteed()->cost() ?? 0),
-            'خرید نیروگاه مقیاس کوچک' => round($purchases?->smallScale()->cost() ?? 0),
-            'خرید بدون‌قطع'          => round($purchases?->dontCutOff()->cost() ?? 0),
-            'خرید گواهی صرفه‌جویی' => round($purchases?->energySaving()->cost() ?? 0),
+            'خرید بورس'             => round($purchases?->bourse()->cost($taxPercent) ?? 0),
+            'خرید دوجانبه'          => round($purchases?->bilateral()->cost($taxPercent) ?? 0),
+            'خرید بورس سبز (تابلوی سبز)' => round($purchases?->greenBourse()->cost($taxPercent) ?? 0),
+            'تجدیدپذیر تحت مالکیت سرمایه‌گذار' => round($purchases?->renewableInvestor()->cost($taxPercent) ?? 0),
+            'تجدیدپذیر غیرتحت مالکیت سرمایه‌گذار' => round($purchases?->renewableNonOwned()->cost($taxPercent) ?? 0),
+            'خرید تابلوی برق آزاد'  => round($purchases?->freeBoard()->cost($taxPercent) ?? 0),
+            'خرید برق تضمینی'       => round($purchases?->guaranteed()->cost($taxPercent) ?? 0),
+            'خرید نیروگاه مقیاس کوچک' => round($purchases?->smallScale()->cost($taxPercent) ?? 0),
+            'خرید بدون‌قطع'          => round($purchases?->dontCutOff()->cost($taxPercent) ?? 0),
+            'خرید گواهی صرفه‌جویی' => round($purchases?->energySaving()->cost($taxPercent) ?? 0),
         ];
     }
 
     /**
-     * مبلغ پایه قبض دوره را برای بهای تمام‌شده، بدون اثر مالیاتی/عوارض تعدیلات برمی‌گرداند.
-     * خود currentPeriodTotal بدهی و مبلغ تعدیل را اضافه نمی‌کند، اما BillEngine اثر
-     * تعدیل را در عوارض و مالیات وارد می‌کند؛ این اثر هم باید از شاخص بهای انرژی حذف شود.
+     * مبلغ قبض دوره را بدون بدهی و هیچ‌یک از آثار تعدیلات محاسبه می‌کند.
      */
     private function currentPeriodCostExcludingAdjustments(): float
     {
@@ -111,15 +110,20 @@ class CostPerKW
 
         $adjustment        = (float) ($consumption->adjustment ?? 0);
         $transitAdjustment = (float) ($consumption->transit_adjustment ?? 0);
+        $isUnifiedBill     = $this->bill->isUnifiedBill();
 
         // Charge بابت مجموع تعدیل برق و ترانزیت، ۱۰٪ عوارض محاسبه می‌کند.
         $chargeImpact = ($adjustment + $transitAdjustment) / 10;
 
-        // TaxCalculator برای تعدیل برق مالیات می‌گیرد؛ در قبض تجمیعی تعدیل ترانزیت هم مشمول است.
-        $taxableAdjustment = $adjustment + ($this->bill->isUnifiedBill() ? $transitAdjustment : 0);
-        $taxImpact         = $taxableAdjustment * 0.10;
+        // در قبض تجمیعی خود تعدیل ترانزیت هم داخل currentPeriodTotal است.
+        $directAdjustment = $adjustment + ($isUnifiedBill ? $transitAdjustment : 0);
 
-        return round($this->bill->currentPeriodTotal() - $chargeImpact - $taxImpact);
+        // مالیات تعدیل با همان نرخ صورتحساب حذف می‌شود.
+        $taxPercent = (float) ($this->bill->rate?->rate['tax_percent'] ?? 10);
+        $taxableAdjustment = $adjustment + ($isUnifiedBill ? $transitAdjustment : 0);
+        $taxImpact = $taxableAdjustment * ($taxPercent / 100);
+
+        return round($this->bill->currentPeriodTotal() - $directAdjustment - $chargeImpact - $taxImpact);
     }
 
     /**

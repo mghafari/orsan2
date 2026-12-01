@@ -4,9 +4,7 @@
             <div class="header-element mx-lg-0 mx-2">
                 <a aria-label="Hide Sidebar" class="sidemenu-toggle header-link animated-arrow hor-toggle horizontal-navtoggle" data-bs-toggle="sidebar" href="javascript:void(0);"><span></span></a>
             </div>
-            <div class="header-element header-search d-md-block d-none my-auto">
-                <input type="text" class="header-search-bar form-control" placeholder="جستجوی شناسه قبض یا فاکتور..." autocomplete="off">
-            </div>
+
         </div>
 
         <ul class="header-content-right">
@@ -41,10 +39,11 @@
                     <li><a class="dropdown-item d-flex align-items-center" href="#"><i class="ri-user-settings-line me-2 fs-16 text-muted"></i>تنظیمات حساب</a></li>
                     <li class="border-top bg-light">
                         <!-- خروج استاندارد لاراول -->
-                        <form method="POST" action="/logout" class="m-0">
+                        <form method="POST" action="{{ route('logout') }}" class="d-inline">
                             @csrf
-                            <button type="submit" class="dropdown-item d-flex align-items-center text-danger w-100 border-0 bg-transparent">
-                                <i class="ri-logout-circle-r-line me-2 fs-16"></i>خروج از سیستم
+                            <button type="submit" class="dropdown-item text-danger d-flex align-items-center gap-2">
+                                <i class="ri-logout-box-r-line fs-16"></i>
+                                <span>خروج از حساب کاربری</span>
                             </button>
                         </form>
                     </li>

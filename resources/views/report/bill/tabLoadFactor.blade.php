@@ -3,6 +3,7 @@
     $contractPower   = $bill->contractPower();
     $excessDemand    = $bill->excessDemand();
     $hasDemandAbuse  = $bill->hasDemandAbuse();
+    $hasDemandPenalty = $bill->hasDemandPenalty();
     $unusedCapacity  = max(0, $contractPower - $maxDemand);
 
     $lfSummary       = $bill->loadFactorSummary();
@@ -25,7 +26,7 @@
                             <i class="ri-speed-up-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
+                    <h4 class="fw-bold  text-dark mb-1 fs-20">
                         {{ number_format($maxDemand) }}
                         <span class="fs-12 fw-normal text-muted">kW</span>
                     </h4>
@@ -44,7 +45,7 @@
                             <i class="ri-shield-check-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
+                    <h4 class="fw-bold  text-dark mb-1 fs-20">
                         {{ number_format($contractPower) }}
                         <span class="fs-12 fw-normal text-muted">kW</span>
                     </h4>
@@ -63,7 +64,7 @@
                             <i class="ri-line-chart-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-primary mb-1 fs-20">
+                    <h4 class="fw-bold  text-primary mb-1 fs-20">
                         {{ number_format($avgPowerKw) }}
                         <span class="fs-12 fw-normal text-muted">kW</span>
                     </h4>
@@ -82,7 +83,7 @@
                             <i class="ri-pie-chart-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-dark mb-1 fs-20" dir="ltr">
+                    <h4 class="fw-bold  text-dark mb-1 fs-20" dir="ltr">
                         {{ $loadFactorVal }}%
                     </h4>
                     <span class="badge bg-{{ $lfSummary['badge_color'] ?? 'info' }}-subtle text-{{ $lfSummary['badge_color'] ?? 'info' }} fs-11">
@@ -100,7 +101,7 @@
                 <i class="ri-dashboard-line align-middle me-1 text-primary"></i>
                 تحلیل گرافیکی بهره‌وری و توزیع سطوح توان الکتریکی
             </h6>
-            <span class="badge bg-light text-muted border font-monospace fs-11">
+            <span class="badge bg-light text-muted border  fs-11">
                 ساعات محاسبه دوره: ۷۲۰ ساعت
             </span>
         </div>
@@ -127,15 +128,15 @@
                     <div class="row g-2 text-center pt-2 border-top mt-2">
                         <div class="col-4 border-end">
                             <span class="text-muted fs-11 d-block">دیماند پیک لحظه‌ای:</span>
-                            <span class="fw-bold font-monospace text-danger fs-13">{{ number_format($maxDemand) }} kW</span>
+                            <span class="fw-bold  text-danger fs-13">{{ number_format($maxDemand) }} kW</span>
                         </div>
                         <div class="col-4 border-end">
                             <span class="text-muted fs-11 d-block">قدرت مجاز قراردادی:</span>
-                            <span class="fw-bold font-monospace text-success fs-13">{{ number_format($contractPower) }} kW</span>
+                            <span class="fw-bold  text-success fs-13">{{ number_format($contractPower) }} kW</span>
                         </div>
                         <div class="col-4">
                             <span class="text-muted fs-11 d-block">ظرفیت رزرو خالی:</span>
-                            <span class="fw-bold font-monospace text-primary fs-13">{{ number_format($unusedCapacity) }} kW</span>
+                            <span class="fw-bold  text-primary fs-13">{{ number_format($unusedCapacity) }} kW</span>
                         </div>
                     </div>
                 </div>
@@ -153,7 +154,11 @@
                         وضعیت انطباق مصرف با قدرت مجاز قراردادی
                     </h6>
                     <span class="badge {{ $hasDemandAbuse ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success' }} fs-11">
-                        {{ $hasDemandAbuse ? 'مشمول جریمه دیماند' : 'منطبق بر قرارداد' }}
+                        @if($hasDemandAbuse)
+                            {{ $hasDemandPenalty ? 'تجاوز از قدرت؛ جریمه محاسبه شد' : 'تجاوز از قدرت؛ جریمه اعمال نشد' }}
+                        @else
+                            منطبق بر قرارداد
+                        @endif
                     </span>
                 </div>
                 <div class="card-body p-3">
@@ -162,8 +167,12 @@
                             <i class="ri-alert-fill fs-18 me-2 mt-1"></i>
                             <div>
                                 <strong>تجاوز از قدرت مجاز رخ داده است:</strong>
-                                توان برداشتی به میزان <strong>{{ number_format($excessDemand) }} kW</strong> از سقف قرارداد بیشتر بوده و مبلغ
-                                <strong>{{ number_format($bill->abuseOfPowerPrice) }} ریال</strong> هزینه جریمه به دوره تحمیل کرده است.
+                                توان برداشتی به میزان <strong>{{ number_format($excessDemand) }} kW</strong> از سقف قرارداد بیشتر بوده است.
+                                @if($hasDemandPenalty)
+                                    مبلغ <strong>{{ number_format($bill->abuseOfPowerPrice) }} ریال</strong> جریمه در صورتحساب محاسبه شده است.
+                                @else
+                                    جریمهٔ دیماند در صورتحساب این دوره لحاظ نشده و مبلغ آن <strong>صفر ریال</strong> است.
+                                @endif
                             </div>
                         </div>
                     @else
@@ -176,7 +185,11 @@
                         </div>
                     @endif
                     <div class="text-muted fs-12 mt-2 pt-2 border-top">
-                        ظرفیت رزرو و استفاده‌نشده فعلی <strong>{{ number_format($unusedCapacity) }} کیلووات</strong> است که نشان‌دهنده حاشیه امن مطمئن برای اتصال بارهای جدید یا افزایش شیفت کاری بدون ریسک جریمه دیماند است.
+                        @if($hasDemandAbuse)
+                            ظرفیت رزرو امن وجود ندارد؛ دیماند فعلی <strong>{{ number_format($excessDemand) }} کیلووات</strong> از قدرت قراردادی بیشتر است.
+                        @else
+                            ظرفیت استفاده‌نشده تا سقف قرارداد <strong>{{ number_format($unusedCapacity) }} کیلووات</strong> است.
+                        @endif
                     </div>
                 </div>
             </div>

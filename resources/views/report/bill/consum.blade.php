@@ -35,16 +35,16 @@
                             @endphp
                             <tr>
                                 <td class="fw-bold">{{ $row['label'] }}</td>
-                                <td class="font-monospace">{{ number_format($val) }}</td>
-                                <td><span class="badge bg-light text-dark font-monospace">%{{ $pct }}</span></td>
-                                <td class="font-monospace text-muted">{{ number_format($val / 720, 1) }}</td>
+                                <td class="">{{ number_format($val) }}</td>
+                                <td><span class="badge bg-light text-dark ">%{{ $pct }}</span></td>
+                                <td class=" text-muted">{{ number_format($val / 720, 1) }}</td>
                             </tr>
                         @endforeach
                         <tr class="fw-bold bg-light text-custom-green">
                             <td>مجموع دوره</td>
-                            <td class="font-monospace fs-15">{{ number_format($totalKwh) }}</td>
-                            <td class="font-monospace">100%</td>
-                            <td class="font-monospace">{{ number_format($totalKwh / 720, 1) }}</td>
+                            <td class=" fs-15">{{ number_format($totalKwh) }}</td>
+                            <td class="">100%</td>
+                            <td class="">{{ number_format($totalKwh / 720, 1) }}</td>
                         </tr>
                         </tbody>
                     </table>

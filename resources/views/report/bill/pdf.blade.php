@@ -508,13 +508,30 @@
     </div>
 
     {{-- وضعیت انطباق دیماند --}}
-    <div class="border rounded p-3 bg-white border-start border-4 border-success shadow-sm fs-11">
+    <div class="border rounded p-3 bg-white border-start border-4 {{ $bill->hasDemandAbuse() ? 'border-danger' : 'border-success' }} shadow-sm fs-11">
         <div class="d-flex align-items-center mb-1">
-            <span class="badge bg-success me-2" style="font-size: 10px;">انطباق ۱۰۰٪ با قرارداد</span>
-            <strong class="text-success fs-12">عدم شمول جریمه تجاوز از قدرت در دوره جاری</strong>
+            <span class="badge {{ $bill->hasDemandAbuse() ? 'bg-danger' : 'bg-success' }} me-2" style="font-size: 10px;">
+                {{ $bill->hasDemandAbuse() ? 'تجاوز از قدرت قراردادی' : 'منطبق با قدرت قراردادی' }}
+            </span>
+            <strong class="{{ $bill->hasDemandAbuse() ? 'text-danger' : 'text-success' }} fs-12">
+                @if($bill->hasDemandAbuse())
+                    {{ $bill->hasDemandPenalty() ? 'جریمه دیماند محاسبه شده است' : 'جریمه دیماند در قبض لحاظ نشده است' }}
+                @else
+                    جریمه تجاوز از قدرت در این دوره وجود ندارد
+                @endif
+            </strong>
         </div>
         <p class="mb-0 text-muted fs-10 mt-1">
-            حداکثر توان لحظه‌ای ثبت‌شده ({{ number_format((float) $bill->maxDemand()) }} کیلووات) پایین‌تر از قدرت مجاز قراردادی بوده و جریمه دیماند صفر ریال محاسبه شده است. حاشیه امن آزاد برای اتصال تجهیزات و افزایش شیفت کاری معادل <strong>{{ number_format(max(0, (float) $bill->contractPower() - (float) $bill->maxDemand())) }} کیلووات</strong> است.
+            @if($bill->hasDemandAbuse())
+                حداکثر توان ثبت‌شده ({{ number_format((float) $bill->maxDemand()) }} کیلووات) به میزان <strong>{{ number_format((float) $bill->excessDemand()) }} کیلووات</strong> از قدرت قراردادی ({{ number_format((float) $bill->contractPower()) }} کیلووات) بیشتر است.
+                @if($bill->hasDemandPenalty())
+                    مبلغ جریمهٔ محاسبه‌شده {{ number_format((float) $bill->abuseOfPowerPrice) }} ریال است.
+                @else
+                    با وجود این تجاوز، مبلغ جریمه در قبض صفر ریال ثبت شده است.
+                @endif
+            @else
+                حداکثر توان ثبت‌شده ({{ number_format((float) $bill->maxDemand()) }} کیلووات) پایین‌تر از قدرت مجاز قراردادی ({{ number_format((float) $bill->contractPower()) }} کیلووات) است و ظرفیت استفاده‌نشده <strong>{{ number_format(max(0, (float) $bill->contractPower() - (float) $bill->maxDemand())) }} کیلووات</strong> است.
+            @endif
         </p>
     </div>
 

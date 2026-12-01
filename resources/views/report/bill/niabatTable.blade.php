@@ -25,16 +25,16 @@
                 @foreach($rows as $row)
                     <tr>
                         <td class="fw-medium">{{ $row['label'] }}</td>
-                        <td class="font-monospace">{{ number_format($niabatAmounts[$row['key']] ?? 0) }}</td>
-                        <td class="font-monospace text-muted">{{ number_format($niabatRates[$row['key']] ?? 0) }}</td>
-                        <td class="font-monospace fw-bold text-custom-green">{{ number_format($niabatPrices[$row['key']] ?? 0) }}</td>
+                        <td class="">{{ number_format($niabatAmounts[$row['key']] ?? 0) }}</td>
+                        <td class=" text-muted">{{ number_format($niabatRates[$row['key']] ?? 0) }}</td>
+                        <td class=" fw-bold text-custom-green">{{ number_format($niabatPrices[$row['key']] ?? 0) }}</td>
                     </tr>
                 @endforeach
                 <tr class="fw-bold bg-light">
                     <td>مجموع</td>
-                    <td class="font-monospace">{{ number_format(array_sum($niabatAmounts)) }}</td>
+                    <td class="">{{ number_format(array_sum($niabatAmounts)) }}</td>
                     <td>-</td>
-                    <td class="font-monospace fs-15 text-custom-green">{{ number_format($bill->niabatPrice) }}</td>
+                    <td class=" fs-15 text-custom-green">{{ number_format($bill->niabatPrice) }}</td>
                 </tr>
                 </tbody>
             </table>

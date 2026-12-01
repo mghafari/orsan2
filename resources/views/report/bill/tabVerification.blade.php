@@ -9,20 +9,20 @@
 <style>
     /* استایل اختصاصی جهت درشت‌نمایی ارقام ممیزی و راحتی پایش اپراتور */
     .audit-num-regular {
-        font-size: 1.2rem !important; /* حدود ۲۲ پیکسل */
+        font-size: 1rem !important; /* حدود ۲۲ پیکسل */
         letter-spacing: -0.5px;
 
     }
     .audit-num-grand {
-        font-size: 1.65rem !important; /* حدود ۲۶ پیکسل */
+        font-size: 1.4rem !important; /* حدود ۲۶ پیکسل */
         letter-spacing: -0.5px;
     }
     .audit-diff-pct {
-        font-size: 0.85rem !important;
+        font-size: 0.6rem !important;
         font-weight: 500;
     }
     .table-custom-header th {
-        font-size: 0.95rem !important;
+        font-size: 1rem !important;
         color: #495057;
     }
 </style>

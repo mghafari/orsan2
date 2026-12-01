@@ -57,9 +57,10 @@ class TaxCalculator
                 ? (float) $this->transit->price()
                 : (float) ($this->transit->transitPrice ?? 0);
 
-            // تعدیلات ترانزیت در صورت وجود
-            $transitAdj = (float) ($this->consum->transit_adjustment ?? 0);
-
+            // تعدیل ترانزیت فقط در صورت مشمول بودن تعدیلات وارد پایه مالیات می‌شود.
+            $transitAdj = (int) ($this->consum->adjustment_type ?? 0) === 1
+                ? (float) ($this->consum->transit_adjustment ?? 0)
+                : 0.0;
 
             $taxBase += ($transitBase + $transitAdj);
         }
@@ -69,11 +70,15 @@ class TaxCalculator
     }
 
     /**
-     * محاسبه مبلغ مالیات بر ارزش افزوده (۱۰٪ پایه مشمول)
+     * محاسبه مبلغ مالیات بر ارزش افزوده با نرخ تعرفه
      */
     public function totalPrice(): float
     {
 
-        return round($this->basePrice() * 0.10, 2);
+        $taxPercent = $this->transit !== null && method_exists($this->transit, 'taxPercent')
+            ? (float) $this->transit->taxPercent()
+            : 10.0;
+
+        return round($this->basePrice() * ($taxPercent / 100), 2);
     }
 }

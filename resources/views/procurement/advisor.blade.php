@@ -42,7 +42,11 @@
         /* اعداد و سلول‌های عددی */
         .num-cell {
             direction: ltr;
-            unicode-bidi: embed;
+            unicode-bidi: isolate;
+            font-variant-numeric: tabular-nums;
+        }
+        span.num-cell, strong.num-cell, div.num-cell {
+            display: inline-block;
         }
 
         /* جداول رسمی و خلوت */
@@ -82,6 +86,9 @@
         }
         .kpi-metric.brown {
             border-right-color: var(--brand-brown);
+        }
+        .kpi-metric.danger {
+            border-right-color: #dc2626;
         }
         .kpi-metric.consumption {
             border-right-color: #27856f;
@@ -366,35 +373,36 @@
 
         /* نمودار مقایسه‌ای گرافیکی بومی (بدون وابستگی به اینترنت) */
         .visual-bar-group {
-            margin-bottom: 18px;
+            margin-bottom: 16px;
         }
         .visual-bar-track {
-            height: 32px;
+            height: 30px;
             background: #f1f5f9;
             border-radius: 6px;
             overflow: hidden;
             display: flex;
             box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
         }
-        .visual-bar-fill-bill {
-            background: var(--brand-brown);
+        .visual-bar-seg {
             color: #fff;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 700;
-            transition: width 0.6s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            padding: 0 4px;
+            transition: width 0.5s ease;
+        }
+        .visual-bar-fill-bill {
+            background: var(--brand-brown);
         }
         .visual-bar-fill-purchase {
             background: var(--brand-green);
-            color: #fff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 11px;
-            font-weight: 700;
-            transition: width 0.6s ease;
+        }
+        .visual-bar-fill-mandatory {
+            background: #64748b;
         }
 
         .btn-brand-green {
@@ -405,6 +413,34 @@
         .btn-brand-green:hover {
             background-color: #123820;
             color: #fff;
+        }
+
+        /* دکمه سوئیچ الزام صفر شدن تامین از شبکه */
+        .zero-grid-toggle-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 7px;
+            border: 1.5px solid #cbd5e1;
+            background-color: #ffffff;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.18s ease;
+        }
+        .zero-grid-toggle-btn:hover {
+            border-color: var(--brand-green);
+            background-color: var(--brand-green-light);
+            color: var(--brand-green);
+        }
+        .btn-check:checked + .zero-grid-toggle-btn {
+            background-color: var(--brand-green);
+            border-color: var(--brand-green);
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(26, 77, 46, 0.22);
         }
 
         .select2-container .select2-selection--single { height: 36px; border: 1px solid #dee2e6; border-radius: 6px; }
@@ -421,8 +457,13 @@
             <span class="text-muted fs-12">تحلیل اقتصادی خرید بار ثابت، بازه‌ای و تجدیدپذیر بر اساس موتور محاسباتی قبض</span>
         </div>
 
-        @if(isset($result))
-            <div class="d-flex gap-2 no-print">
+        <div class="d-flex flex-wrap gap-2 no-print">
+            @if(Route::has('procurement.compare'))
+                <a href="{{ route('procurement.compare') }}" class="btn btn-sm btn-outline-success fw-bold px-3">
+                    <i class="ri-git-branch-line align-middle me-1"></i> مقایسه ۴ سناریو
+                </a>
+            @endif
+            @if(isset($result))
                 <button class="btn btn-sm btn-outline-success fw-bold px-3" type="button" onclick="toggleA4Preview(true)">
                     <i class="ri-file-search-line align-middle me-1"></i> پیش‌نمایش A4
                 </button>
@@ -432,8 +473,8 @@
                 <button class="btn btn-sm btn-outline-dark fw-bold px-3" type="button" data-bs-toggle="collapse" data-bs-target="#inputFormCollapse">
                     <i class="ri-equalizer-line align-middle me-1"></i> نمایش / تغییر پارامترهای ورودی
                 </button>
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
     @if ($errors->any())
@@ -446,11 +487,17 @@
         </div>
     @endif
 
+    {{-- هشدار اعتبارسنجی کلاینت در صورت وارد نکردن نرخ --}}
+    <div id="rate-validation-alert" class="alert alert-danger py-2 fs-12 d-none" role="alert">
+        <i class="ri-error-warning-line align-middle me-1"></i>
+        <span id="rate-validation-message"></span>
+    </div>
+
     {{-- ======================================================================= --}}
-    {{-- فرم ورودی اطلاعات (در صورت وجود نتیجه، به صورت خودکار جمع می‌شود تا صفحه خلوت بماند) --}}
+    {{-- فرم ورودی اطلاعات --}}
     {{-- ======================================================================= --}}
     <div class="collapse {{ isset($result) ? '' : 'show' }}" id="inputFormCollapse">
-        <form action="{{ route('procurement.optimize') }}" method="POST" id="advisor-form">
+        <form action="{{ route('procurement.optimize') }}" method="POST" id="advisor-form" novalidate>
             @csrf
             <input type="hidden" name="apply_abuse_penalty" id="apply_abuse_penalty"
                    value="{{ old('apply_abuse_penalty', $validated['apply_abuse_penalty'] ?? true) ? 1 : 0 }}">
@@ -623,28 +670,43 @@
                         <div class="card-body p-3">
                             <div class="row g-2">
                                 <div class="col-sm-4">
-                                    <label class="form-label fs-12 fw-bold mb-1" style="color: var(--brand-green);">نرخ بار ثابت</label>
-                                    <input type="text" name="offer_rates[flat]" class="form-control form-control-sm num-format text-center fw-bold"
+                                    <label class="form-label fs-12 fw-bold mb-1" style="color: var(--brand-green);">
+                                        نرخ بار ثابت <span class="text-danger rate-req-star" data-for="flat">*</span>
+                                    </label>
+                                    <input type="text" name="offer_rates[flat]" id="offer_rate_flat" data-label="نرخ بار ثابت"
+                                           class="form-control form-control-sm num-format text-center fw-bold offer-rate-input"
                                            value="{{ isset($validated['offer_rates']['flat']) ? number_format($validated['offer_rates']['flat']) : '' }}">
                                 </div>
                                 <div class="col-sm-4">
-                                    <label class="form-label fs-12 fw-bold mb-1" style="color: var(--brand-brown);">نرخ تجدیدپذیر</label>
-                                    <input type="text" name="offer_rates[renewable]" class="form-control form-control-sm num-format text-center fw-bold"
+                                    <label class="form-label fs-12 fw-bold mb-1" style="color: var(--brand-brown);">
+                                        نرخ تجدیدپذیر <span class="text-danger rate-req-star" data-for="renewable">*</span>
+                                    </label>
+                                    <input type="text" name="offer_rates[renewable]" id="offer_rate_renewable" data-label="نرخ تجدیدپذیر"
+                                           class="form-control form-control-sm num-format text-center fw-bold offer-rate-input"
                                            value="{{ isset($validated['offer_rates']['renewable']) ? number_format($validated['offer_rates']['renewable']) : '' }}">
                                 </div>
                                 <div class="col-sm-4">
-                                    <label class="form-label fs-12 mb-1">بازه‌ای میان‌باری</label>
-                                    <input type="text" name="offer_rates[mid]" class="form-control form-control-sm num-format text-center"
+                                    <label class="form-label fs-12 mb-1">
+                                        بازه‌ای میان‌باری <span class="text-danger rate-req-star" data-for="slot">*</span>
+                                    </label>
+                                    <input type="text" name="offer_rates[mid]" id="offer_rate_mid" data-label="نرخ بازه‌ای میان‌باری"
+                                           class="form-control form-control-sm num-format text-center offer-rate-input"
                                            value="{{ isset($validated['offer_rates']['mid']) ? number_format($validated['offer_rates']['mid']) : '' }}">
                                 </div>
                                 <div class="col-sm-6">
-                                    <label class="form-label fs-12 mb-1">بازه‌ای اوج‌بار (و جمعه)</label>
-                                    <input type="text" name="offer_rates[peak]" class="form-control form-control-sm num-format text-center"
+                                    <label class="form-label fs-12 mb-1">
+                                        بازه‌ای اوج‌بار (و جمعه) <span class="text-danger rate-req-star" data-for="slot">*</span>
+                                    </label>
+                                    <input type="text" name="offer_rates[peak]" id="offer_rate_peak" data-label="نرخ بازه‌ای اوج‌بار"
+                                           class="form-control form-control-sm num-format text-center offer-rate-input"
                                            value="{{ isset($validated['offer_rates']['peak']) ? number_format($validated['offer_rates']['peak']) : '' }}">
                                 </div>
                                 <div class="col-sm-6">
-                                    <label class="form-label fs-12 mb-1">بازه‌ای کم‌باری</label>
-                                    <input type="text" name="offer_rates[low]" class="form-control form-control-sm num-format text-center"
+                                    <label class="form-label fs-12 mb-1">
+                                        بازه‌ای کم‌باری <span class="text-danger rate-req-star" data-for="slot">*</span>
+                                    </label>
+                                    <input type="text" name="offer_rates[low]" id="offer_rate_low" data-label="نرخ بازه‌ای کم‌باری"
+                                           class="form-control form-control-sm num-format text-center offer-rate-input"
                                            value="{{ isset($validated['offer_rates']['low']) ? number_format($validated['offer_rates']['low']) : '' }}">
                                 </div>
                             </div>
@@ -653,7 +715,7 @@
                 </div>
             </div>
 
-            {{-- سکشن خریدهای قبلی و دکمه اجرا --}}
+            {{-- سکشن ۴: خریدهای اجباری تامین‌شده قبلی و شروط سبد --}}
             <div class="pro-card mt-3">
                 <div class="pro-card-header">
                     <h6 class="pro-card-title">۴. خریدهای اجباری تامین‌شده قبلی و شروط سبد</h6>
@@ -713,26 +775,26 @@
                     </div>
 
                     <div class="row g-3 align-items-center pt-2">
-                        <div class="col-lg-5">
+                        <div class="col-lg-4">
                             <div class="d-flex flex-wrap gap-3 align-items-center">
                                 <span class="fs-12 fw-bold text-muted">مجاز در سبد:</span>
                                 <div class="form-check mb-0">
-                                    <input class="form-check-input" type="checkbox" name="allowed[flat]" id="chkFlat" value="1" {{ old('allowed.flat', $validated['allowed']['flat'] ?? true) ? 'checked' : '' }}>
+                                    <input class="form-check-input channel-allowed-chk" type="checkbox" name="allowed[flat]" id="chkFlat" value="1" {{ old('allowed.flat', $validated['allowed']['flat'] ?? true) ? 'checked' : '' }}>
                                     <label class="form-check-label fs-12" for="chkFlat">بار ثابت</label>
                                 </div>
                                 <div class="form-check mb-0">
-                                    <input class="form-check-input" type="checkbox" name="allowed[slot]" id="chkSlot" value="1" {{ old('allowed.slot', $validated['allowed']['slot'] ?? true) ? 'checked' : '' }}>
+                                    <input class="form-check-input channel-allowed-chk" type="checkbox" name="allowed[slot]" id="chkSlot" value="1" {{ old('allowed.slot', $validated['allowed']['slot'] ?? true) ? 'checked' : '' }}>
                                     <label class="form-check-label fs-12" for="chkSlot">بار بازه‌ای</label>
                                 </div>
                                 <div class="form-check mb-0">
-                                    <input class="form-check-input" type="checkbox" name="allowed[renewable]" id="chkRen" value="1" {{ old('allowed.renewable', $validated['allowed']['renewable'] ?? true) ? 'checked' : '' }}>
+                                    <input class="form-check-input channel-allowed-chk" type="checkbox" name="allowed[renewable]" id="chkRen" value="1" {{ old('allowed.renewable', $validated['allowed']['renewable'] ?? true) ? 'checked' : '' }}>
                                     <label class="form-check-label fs-12" for="chkRen">تجدیدپذیر</label>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="col-lg-4">
-                            <div class="d-flex flex-wrap gap-3">
+                        <div class="col-lg-5">
+                            <div class="d-flex flex-wrap gap-3 align-items-center">
                                 <div class="form-check form-switch mb-0">
                                     <input class="form-check-input" type="checkbox" name="include_friday_in_flat" id="swFriday" value="1" {{ old('include_friday_in_flat', $validated['include_friday_in_flat'] ?? false) ? 'checked' : '' }}>
                                     <label class="form-check-label fs-12" for="swFriday">جمعه در بار ثابت</label>
@@ -741,11 +803,22 @@
                                     <input class="form-check-input" type="checkbox" name="enforce_basket" id="swBasket" value="1" {{ old('enforce_basket', $validated['enforce_basket'] ?? false) ? 'checked' : '' }}>
                                     <label class="form-check-label fs-12" for="swBasket">الزام سبد (ثابت ◄ بازه‌ای)</label>
                                 </div>
+
+                                {{-- دکمه الزام صفر شدن میزان تامین از شبکه --}}
+                                <div>
+                                    <input type="checkbox" class="btn-check" name="zero_grid_supply" id="btnZeroGrid" value="1"
+                                           autocomplete="off" {{ old('zero_grid_supply', $validated['zero_grid_supply'] ?? false) ? 'checked' : '' }}>
+                                    <label class="zero-grid-toggle-btn" for="btnZeroGrid"
+                                           title="الزام می‌کند کل نیاز مصرفی از طریق سبد خرید تامین شود و سهم شبکه سراسری صفر باشد">
+                                        <i class="ri-plug-line fs-14"></i>
+                                        <span>الزام صفر شدن تامین از شبکه</span>
+                                    </label>
+                                </div>
                             </div>
                         </div>
 
                         <div class="col-lg-3 text-end">
-                            <button type="submit" class="btn btn-brand-green w-100 py-2 fw-bold fs-13 shadow-sm">
+                            <button type="submit" id="btn-submit-advisor" class="btn btn-brand-green w-100 py-2 fw-bold fs-13 shadow-sm">
                                 <i class="ri-calculator-line align-middle me-1"></i> محاسبه بهینه‌ترین سبد
                             </button>
                         </div>
@@ -760,13 +833,14 @@
     {{-- ======================================================================= --}}
     @if(isset($result))
         @php
-            $fin      = $result['financial_summary'];
-            $plan     = $result['purchases'];
-            $simBill  = $result['simulated_bill'];
-            $baseBill = $result['baseline_bill'];
+            $fin              = $result['financial_summary'];
+            $plan             = $result['purchases'];
+            $simBill          = $result['simulated_bill'];
+            $baseBill         = $result['baseline_bill'];
+            $isZeroGridActive = (bool) ($validated['zero_grid_supply'] ?? ($fin['zero_grid_supply'] ?? false));
 
-            $totalGrossKwh = collect($result['slot_balance'])->sum('gross_consumption');
-            $totalPeriodHours = (float) collect($result['applied_hours'] ?? [])->sum();
+            $totalGrossKwh     = collect($result['slot_balance'])->sum('gross_consumption');
+            $totalPeriodHours  = (float) collect($result['applied_hours'] ?? [])->sum();
             $averageCustomerKw = $totalPeriodHours > 0 ? round($totalGrossKwh / $totalPeriodHours, 1) : 0;
 
             // ۱. نرخ تمام‌شده هر کیلووات‌ساعت (فقط صورتحساب برق)
@@ -774,29 +848,58 @@
             $simBillPerKwh  = $totalGrossKwh > 0 ? round($simBill->currentPeriodTotal() / $totalGrossKwh) : 0;
 
             // ۲. نرخ تمام‌شده نهایی هر کیلووات‌ساعت (مجموع صورتحساب + کل خرید برق)
-            $baseTotalPerKwh = $totalGrossKwh > 0 ? round($fin['baseline_total_outflow'] / $totalGrossKwh) : 0;
-            $optTotalPerKwh  = $totalGrossKwh > 0 ? round($fin['optimal_total_outflow'] / $totalGrossKwh) : 0;
+            $baseTotalPerKwh = (new \App\Services\Report\CostPerKW($baseBill))->cost();
+            $optTotalPerKwh  = (new \App\Services\Report\CostPerKW($simBill))->cost();
             $savedPerKwh     = $baseTotalPerKwh - $optTotalPerKwh;
+            $absSavedPerKwh  = abs($savedPerKwh);
 
-            // ۳. درصدهای دقیق میله‌های نمودار (شامل قبض، خرید جدید و خریدهای اجباری قبلی)
-            $maxOutflow     = max(1, $fin['baseline_total_outflow'], $fin['optimal_total_outflow']);
-            $mandatoryCost  = (float) ($fin['mandatory_purchase_cost'] ?? 0);
-            $baseOnlyBill   = max(0, $fin['baseline_total_outflow'] - $mandatoryCost);
+            // تفاوت خالص مالی با علامت واقعی (+ سود / - افزایش هزینه)
+            $rawNetDiff   = (float) ($fin['raw_net_diff'] ?? ($fin['baseline_total_outflow'] - $fin['optimal_total_outflow']));
+            $isProfitable = $rawNetDiff >= 0;
+            $absNetDiff   = abs($rawNetDiff);
+            $profitPctVal = (float) ($fin['profit_percent'] ?? 0);
 
-            $mandatoryPct   = round(($mandatoryCost / $maxOutflow) * 100, 1);
-            $baseBillPct    = round(($baseOnlyBill / $maxOutflow) * 100, 1);
-            $optBillPct     = round(($fin['simulated_bill_payable'] / $maxOutflow) * 100, 1);
-            $optPurchPct    = round(($fin['total_new_purchase_cost'] / $maxOutflow) * 100, 1);
+            // ۳. اجزای دقیق پرداخت (با احتساب مالیات ارزش افزوده و ترانزیت برای تراز ۱۰۰٪ نمودار)
+            $mandatoryWithVat = (float) ($fin['mandatory_purchase_cost'] ?? 0) + (float) ($fin['mandatory_purchase_vat'] ?? 0);
+            $newPurchWithVat  = (float) ($fin['total_new_purchase_cost'] ?? 0) + (float) ($fin['new_purchase_vat'] ?? 0);
+            $billWithTransit  = (float) ($fin['simulated_bill_payable'] ?? 0) + (float) ($fin['simulated_transit_total'] ?? 0);
+            $baseBillTotal    = max(0.0, (float) ($fin['baseline_total_outflow'] ?? 0) - $mandatoryWithVat);
+
+            $maxOutflow   = max(1.0, (float) $fin['baseline_total_outflow'], (float) $fin['optimal_total_outflow']);
+            $mandatoryPct = round(($mandatoryWithVat / $maxOutflow) * 100, 1);
+            $baseBillPct  = round(($baseBillTotal / $maxOutflow) * 100, 1);
+            $optBillPct   = round(($billWithTransit / $maxOutflow) * 100, 1);
+            $optPurchPct  = round(($newPurchWithVat / $maxOutflow) * 100, 1);
         @endphp
 
         {{-- نوار خلاصه وضعیت مشترک --}}
-        <div class="d-flex flex-wrap justify-content-between align-items-center p-3 mb-3 rounded border" style="background: var(--brand-green-light);">
-            <div class="d-flex align-items-center gap-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 mb-3 rounded border" style="background: var(--brand-green-light);">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="fw-bold fs-14" style="color: var(--brand-green);">{{ $customer->name }}</span>
                 <span class="badge bg-white text-dark border">دوره: {{ $period->month_name ?? $period->name }} {{ $period->year }}</span>
+                @if($isZeroGridActive)
+                    <span class="badge bg-success text-white px-2 py-1">
+                        <i class="ri-shield-check-line align-middle me-1"></i> الزام صفر شدن تامین از شبکه: فعال
+                    </span>
+                @endif
             </div>
-            <div class="fs-13 fw-bold" style="color: var(--brand-brown);">
-                بهای تمام‌شده هر کیلووات‌ساعت: از <span class="num-cell text-danger">{{ number_format($baseTotalPerKwh) }}</span> به <span class="num-cell text-success">{{ number_format($optTotalPerKwh) }} ریال</span> کاهش یافت.
+
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <div class="fs-13 fw-bold" style="color: var(--brand-brown);">
+                    @if($savedPerKwh > 0)
+                        بهای تمام‌شده هر کیلووات‌ساعت: از <span class="num-cell text-danger">{{ number_format($baseTotalPerKwh) }}</span> به <span class="num-cell text-success">{{ number_format($optTotalPerKwh) }} ریال</span> کاهش یافت.
+                    @elseif($savedPerKwh < 0)
+                        بهای تمام‌شده هر کیلووات‌ساعت: از <span class="num-cell text-success">{{ number_format($baseTotalPerKwh) }}</span> به <span class="num-cell text-danger">{{ number_format($optTotalPerKwh) }} ریال</span> افزایش یافت.
+                    @else
+                        بهای تمام‌شده هر کیلووات‌ساعت بدون تغییر در سطح <span class="num-cell text-dark">{{ number_format($optTotalPerKwh) }} ریال</span> باقی ماند.
+                    @endif
+                </div>
+
+                <button type="button" id="btn-quick-toggle-zero-grid"
+                        class="btn btn-sm {{ $isZeroGridActive ? 'btn-outline-secondary' : 'btn-outline-success' }} fw-bold no-print">
+                    <i class="ri-plug-line align-middle me-1"></i>
+                    {{ $isZeroGridActive ? 'لغو الزام صفر شدن شبکه' : 'اجرا با الزام صفر شدن تامین از شبکه' }}
+                </button>
             </div>
         </div>
 
@@ -844,28 +947,39 @@
                     </div>
 
                     <div class="col-xl col-md-6">
-                        <div class="kpi-metric">
-                            <span class="text-muted fs-11 d-block mb-1">سود خالص حاصل از سبد بهینه</span>
-                            <h4 class="fw-bold mb-1" style="color: var(--brand-green);">
-                                <span class="num-cell">+{{ number_format($fin['net_profit']) }}</span> <small class="fs-11 fw-normal text-muted">ریال</small>
+                        <div class="kpi-metric {{ $isProfitable ? '' : 'danger' }}">
+                            <span class="text-muted fs-11 d-block mb-1">
+                                {{ $isProfitable ? 'سود خالص حاصل از سبد پیشنهادی' : 'افزایش هزینه ناشی از قیود سبد' }}
+                            </span>
+                            <h4 class="fw-bold mb-1 {{ $rawNetDiff > 0 ? 'text-success' : ($rawNetDiff < 0 ? 'text-danger' : 'text-secondary') }}">
+                                <span class="num-cell">{{ $rawNetDiff > 0 ? '+' : ($rawNetDiff < 0 ? '-' : '') }}{{ number_format($absNetDiff) }}</span>
+                                <small class="fs-11 fw-normal text-muted">ریال</small>
                             </h4>
                             <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top fs-11">
-                                <span class="text-muted">کاهش به ازای هر kWh:</span>
-                                <strong class="text-success num-cell">{{ number_format($savedPerKwh) }} ریال ({{ $fin['profit_percent'] }}%)</strong>
+                                <span class="text-muted">{{ $savedPerKwh >= 0 ? 'کاهش به ازای هر kWh:' : 'افزایش به ازای هر kWh:' }}</span>
+                                <strong class="{{ $savedPerKwh >= 0 ? 'text-success' : 'text-danger' }} num-cell">
+                                    {{ number_format($absSavedPerKwh) }} ریال ({{ $profitPctVal > 0 ? '+' : '' }}{{ $profitPctVal }}%)
+                                </strong>
                             </div>
                         </div>
                     </div>
 
                     <div class="col-xl col-md-6">
-                        <div class="kpi-metric brown">
+                        <div class="kpi-metric {{ $isProfitable ? 'brown' : 'danger' }}">
                             <span class="text-muted fs-11 d-block mb-1">بهای تمام‌شده هر کیلووات‌ساعت (خرید + قبض)</span>
                             <div class="d-flex align-items-baseline gap-2 mb-1">
-                                <h4 class="fw-bold mb-0 num-cell" style="color: var(--brand-brown);">{{ number_format($optTotalPerKwh) }}</h4>
+                                <h4 class="fw-bold mb-0 num-cell" style="color: {{ $isProfitable ? 'var(--brand-brown)' : '#dc2626' }};">
+                                    {{ number_format($optTotalPerKwh) }}
+                                </h4>
                                 <small class="fs-11 text-muted">ریال / kWh</small>
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top fs-11">
-                                <span class="text-muted">حالت بدون خرید:</span>
-                                <del class="text-danger num-cell">{{ number_format($baseTotalPerKwh) }} ریال / kWh</del>
+                                <span class="text-muted">حالت بدون خرید جدید:</span>
+                                @if($isProfitable)
+                                    <del class="text-muted num-cell">{{ number_format($baseTotalPerKwh) }} ریال / kWh</del>
+                                @else
+                                    <strong class="text-success num-cell">{{ number_format($baseTotalPerKwh) }} ریال / kWh</strong>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -886,11 +1000,6 @@
                     <div class="col-xl col-md-6">
                         <div class="kpi-metric brown">
                             <span class="text-muted fs-11 d-block mb-1">تفکیک پرداخت در سبد بهینه</span>
-                            @php
-                                $mandatoryWithVat = ($fin['mandatory_purchase_cost'] ?? 0) + ($fin['mandatory_purchase_vat'] ?? 0);
-                                $newPurchWithVat  = ($fin['total_new_purchase_cost'] ?? 0) + ($fin['new_purchase_vat'] ?? 0);
-                                $billWithTransit  = ($fin['simulated_bill_payable'] ?? 0) + ($fin['simulated_transit_total'] ?? 0);
-                            @endphp
                             @if($mandatoryWithVat > 0)
                                 <div class="d-flex justify-content-between fs-11 mb-1">
                                     <span class="text-muted">خرید قبلی (با مالیات):</span>
@@ -949,7 +1058,10 @@
                                 <h6 class="pro-card-title">جدول ۱: برنامه بهینه خرید به تفکیک کانال‌ها</h6>
                             </div>
                         </div>
-                        <span class="plan-status-badge"><i class="ri-sparkling-2-line"></i> پیشنهاد موتور بهینه‌سازی</span>
+                        <span class="plan-status-badge">
+                            <i class="ri-sparkling-2-line"></i>
+                            {{ $isZeroGridActive ? 'سبد بهینه با الزام صفر شدن شبکه' : 'پیشنهاد موتور بهینه‌سازی' }}
+                        </span>
                     </div>
 
                     <div class="plan-reason">
@@ -1068,7 +1180,7 @@
                     </div>
                 </div>
 
-                {{-- جدول ۲ و نمودار مقایسه بصری تضمینی --}}
+                {{-- جدول ۲ و نمودار مقایسه بصری --}}
                 <div class="row g-3">
                     <div class="col-lg-7">
                         <div class="pro-card h-100 mb-0">
@@ -1095,7 +1207,9 @@
                                             <td class="num-cell text-muted">{{ $sbRow['hours'] }}</td>
                                             <td class="num-cell fw-bold">{{ number_format($sbRow['gross_consumption']) }}</td>
                                             <td class="num-cell">{{ number_format($sbRow['total_purchased']) }}</td>
-                                            <td class="num-cell text-danger">{{ number_format($sbRow['unmet_grid_kwh']) }}</td>
+                                            <td class="num-cell {{ ($sbRow['unmet_grid_kwh'] ?? 0) > 0 ? 'text-danger' : 'text-success fw-bold' }}">
+                                                {{ number_format($sbRow['unmet_grid_kwh']) }}
+                                            </td>
                                             <td class="num-cell">{{ number_format($sbRow['unused_kwh']) }}</td>
                                             <td class="num-cell fw-bold" style="color: var(--brand-green);">{{ number_format($sbRow['refund_credit']) }}</td>
                                         </tr>
@@ -1115,48 +1229,70 @@
                                 <div>
                                     {{-- میله ۱: حالت بدون خرید جدید --}}
                                     <div class="visual-bar-group">
-                                        <div class="d-flex justify-content-between fs-12 mb-1">
+                                        <div class="d-flex justify-content-between align-items-center fs-12 mb-1">
                                             <span class="fw-bold text-secondary">۱. حالت بدون خرید جدید (تعرفه شبکه)</span>
-                                            <span class="num-cell fw-bold text-danger">{{ number_format($fin['baseline_total_outflow']) }} ریال ({{ number_format($baseTotalPerKwh) }} ریال/kWh)</span>
+                                            <span class="fw-bold {{ $isProfitable ? 'text-danger' : 'text-success' }}">
+                                                <span class="num-cell">{{ number_format($fin['baseline_total_outflow']) }}</span> ریال (<span class="num-cell">{{ number_format($baseTotalPerKwh) }}</span> ریال/kWh)
+                                            </span>
                                         </div>
                                         <div class="visual-bar-track">
                                             @if($baseBillPct > 0)
-                                                <div class="visual-bar-fill-bill" style="width: {{ $baseBillPct }}%;" title="صورتحساب برق">
-                                                    قبض ({{ $baseBillPct }}%)
+                                                <div class="visual-bar-seg visual-bar-fill-bill" style="width: {{ $baseBillPct }}%;" title="صورتحساب برق + ترانزیت: {{ number_format($baseBillTotal) }} ریال">
+                                                    @if($baseBillPct >= 14)
+                                                        قبض ({{ $baseBillPct }}٪)
+                                                    @elseif($baseBillPct >= 6)
+                                                        {{ $baseBillPct }}٪
+                                                    @endif
                                                 </div>
                                             @endif
                                             @if($mandatoryPct > 0)
-                                                <div class="d-flex align-items-center justify-content-center text-white fw-bold"
-                                                     style="width: {{ $mandatoryPct }}%; background-color: #64748b; font-size: 11px;"
-                                                     title="خریدهای اجباری قبلی">
-                                                    خرید قبلی ({{ $mandatoryPct }}%)
+                                                <div class="visual-bar-seg visual-bar-fill-mandatory" style="width: {{ $mandatoryPct }}%;" title="خریدهای اجباری قبلی (با مالیات): {{ number_format($mandatoryWithVat) }} ریال">
+                                                    @if($mandatoryPct >= 16)
+                                                        خرید قبلی ({{ $mandatoryPct }}٪)
+                                                    @elseif($mandatoryPct >= 6)
+                                                        {{ $mandatoryPct }}٪
+                                                    @endif
                                                 </div>
                                             @endif
                                         </div>
                                     </div>
 
-                                    {{-- میله ۲: حالت سبد خرید بهینه --}}
+                                    {{-- میله ۲: حالت سبد خرید پیشنهادی --}}
                                     <div class="visual-bar-group mb-2">
-                                        <div class="d-flex justify-content-between fs-12 mb-1">
-                                            <span class="fw-bold" style="color: var(--brand-green);">۲. حالت سبد خرید بهینه پیشنهادی</span>
-                                            <span class="num-cell fw-bold" style="color: var(--brand-green);">{{ number_format($fin['optimal_total_outflow']) }} ریال ({{ number_format($optTotalPerKwh) }} ریال/kWh)</span>
+                                        <div class="d-flex justify-content-between align-items-center fs-12 mb-1">
+                                            <span class="fw-bold" style="color: {{ $isProfitable ? 'var(--brand-green)' : '#dc2626' }};">
+                                                ۲. حالت سبد خرید پیشنهادی
+                                            </span>
+                                            <span class="fw-bold {{ $isProfitable ? 'text-success' : 'text-danger' }}">
+                                                <span class="num-cell">{{ number_format($fin['optimal_total_outflow']) }}</span> ریال (<span class="num-cell">{{ number_format($optTotalPerKwh) }}</span> ریال/kWh)
+                                            </span>
                                         </div>
                                         <div class="visual-bar-track">
                                             @if($optBillPct > 0)
-                                                <div class="visual-bar-fill-bill" style="width: {{ $optBillPct }}%;" title="مبلغ صورتحساب برق">
-                                                    قبض ({{ $optBillPct }}%)
+                                                <div class="visual-bar-seg visual-bar-fill-bill" style="width: {{ $optBillPct }}%;" title="مبلغ صورتحساب برق + ترانزیت: {{ number_format($billWithTransit) }} ریال">
+                                                    @if($optBillPct >= 14)
+                                                        قبض ({{ $optBillPct }}٪)
+                                                    @elseif($optBillPct >= 5)
+                                                        {{ $optBillPct }}٪
+                                                    @endif
                                                 </div>
                                             @endif
                                             @if($optPurchPct > 0)
-                                                <div class="visual-bar-fill-purchase" style="width: {{ $optPurchPct }}%;" title="هزینه خرید سبد جدید">
-                                                    خرید جدید ({{ $optPurchPct }}%)
+                                                <div class="visual-bar-seg visual-bar-fill-purchase" style="width: {{ $optPurchPct }}%;" title="هزینه خرید سبد جدید (با مالیات): {{ number_format($newPurchWithVat) }} ریال">
+                                                    @if($optPurchPct >= 16)
+                                                        خرید جدید ({{ $optPurchPct }}٪)
+                                                    @elseif($optPurchPct >= 6)
+                                                        {{ $optPurchPct }}٪
+                                                    @endif
                                                 </div>
                                             @endif
                                             @if($mandatoryPct > 0)
-                                                <div class="d-flex align-items-center justify-content-center text-white fw-bold"
-                                                     style="width: {{ $mandatoryPct }}%; background-color: #64748b; font-size: 11px;"
-                                                     title="خریدهای اجباری قبلی">
-                                                    خرید قبلی ({{ $mandatoryPct }}%)
+                                                <div class="visual-bar-seg visual-bar-fill-mandatory" style="width: {{ $mandatoryPct }}%;" title="خریدهای اجباری قبلی (با مالیات): {{ number_format($mandatoryWithVat) }} ریال">
+                                                    @if($mandatoryPct >= 16)
+                                                        خرید قبلی ({{ $mandatoryPct }}٪)
+                                                    @elseif($mandatoryPct >= 6)
+                                                        {{ $mandatoryPct }}٪
+                                                    @endif
                                                 </div>
                                             @endif
                                         </div>
@@ -1166,15 +1302,28 @@
                                 {{-- راهنمای نمودار و خلاصه مقایسه نرخ واحد --}}
                                 <div class="p-2 rounded bg-light border mt-2">
                                     <div class="d-flex flex-wrap justify-content-around gap-2 fs-11 mb-2 pb-2 border-bottom">
-                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-brown);"></i> صورتحساب برق</span>
-                                        <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-green);"></i> خرید سبد جدید</span>
-                                        @if($mandatoryCost > 0)
-                                            <span><i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: #64748b;"></i> خرید اجباری قبلی</span>
+                                        <span>
+                                            <i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-brown);"></i>
+                                            صورتحساب برق ({{ $optBillPct }}٪)
+                                        </span>
+                                        <span>
+                                            <i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: var(--brand-green);"></i>
+                                            خرید سبد جدید ({{ $optPurchPct }}٪)
+                                        </span>
+                                        @if($mandatoryWithVat > 0)
+                                            <span>
+                                                <i class="ri-checkbox-blank-circle-fill align-middle me-1" style="color: #64748b;"></i>
+                                                خرید قبلی ({{ $mandatoryPct }}٪)
+                                            </span>
                                         @endif
                                     </div>
                                     <div class="d-flex justify-content-between align-items-center fs-12 px-2">
-                                        <span class="text-muted">صرفه‌جویی به ازای هر کیلووات‌ساعت:</span>
-                                        <strong class="text-success fs-13"><span class="num-cell">{{ number_format($savedPerKwh) }}</span> ریال / kWh</strong>
+                                        <span class="text-muted">
+                                            {{ $savedPerKwh >= 0 ? 'صرفه‌جویی به ازای هر کیلووات‌ساعت:' : 'افزایش هزینه به ازای هر کیلووات‌ساعت:' }}
+                                        </span>
+                                        <strong class="{{ $savedPerKwh >= 0 ? 'text-success' : 'text-danger' }} fs-13">
+                                            <span class="num-cell">{{ $savedPerKwh < 0 ? '+' : '' }}{{ number_format($absSavedPerKwh) }}</span> ریال / kWh
+                                        </strong>
                                     </div>
                                 </div>
                             </div>
@@ -1193,26 +1342,37 @@
                         <div class="kpi-metric brown">
                             <span class="text-muted fs-11 d-block mb-1">هزینه تمام‌شده هر kWh در حالت بدون خرید</span>
                             <div class="d-flex justify-content-between align-items-baseline">
-                                <h4 class="fw-bold text-danger num-cell mb-0">{{ number_format($baseTotalPerKwh) }} <small class="fs-11 fw-normal">ریال/kWh</small></h4>
+                                <h4 class="fw-bold {{ $isProfitable ? 'text-danger' : 'text-success' }} num-cell mb-0">
+                                    {{ number_format($baseTotalPerKwh) }} <small class="fs-11 fw-normal">ریال/kWh</small>
+                                </h4>
                                 <span class="fs-11 text-muted num-cell">فقط قبض: {{ number_format($baseBillPerKwh) }} ریال</span>
                             </div>
                         </div>
                     </div>
                     <div class="col-md-4">
-                        <div class="kpi-metric">
-                            <span class="text-muted fs-11 d-block mb-1">هزینه تمام‌شده هر kWh با سبد خرید بهینه</span>
+                        <div class="kpi-metric {{ $isProfitable ? '' : 'danger' }}">
+                            <span class="text-muted fs-11 d-block mb-1">هزینه تمام‌شده هر kWh با سبد خرید پیشنهادی</span>
                             <div class="d-flex justify-content-between align-items-baseline">
-                                <h4 class="fw-bold num-cell mb-0" style="color: var(--brand-green);">{{ number_format($optTotalPerKwh) }} <small class="fs-11 fw-normal">ریال/kWh</small></h4>
+                                <h4 class="fw-bold num-cell mb-0" style="color: {{ $isProfitable ? 'var(--brand-green)' : '#dc2626' }};">
+                                    {{ number_format($optTotalPerKwh) }} <small class="fs-11 fw-normal">ریال/kWh</small>
+                                </h4>
                                 <span class="fs-11 text-muted num-cell">فقط قبض: {{ number_format($simBillPerKwh) }} ریال</span>
                             </div>
                         </div>
                     </div>
                     <div class="col-md-4">
-                        <div class="kpi-metric">
-                            <span class="text-muted fs-11 d-block mb-1">کاهش بهای تمام‌شده هر کیلووات‌ساعت</span>
+                        <div class="kpi-metric {{ $savedPerKwh >= 0 ? '' : 'danger' }}">
+                            <span class="text-muted fs-11 d-block mb-1">
+                                {{ $savedPerKwh >= 0 ? 'کاهش بهای تمام‌شده هر کیلووات‌ساعت' : 'افزایش بهای تمام‌شده هر کیلووات‌ساعت' }}
+                            </span>
                             <div class="d-flex justify-content-between align-items-baseline">
-                                <h4 class="fw-bold text-success num-cell mb-0">-{{ number_format($savedPerKwh) }} <small class="fs-11 fw-normal">ریال/kWh</small></h4>
-                                <span class="badge bg-success-subtle text-success num-cell">{{ $fin['profit_percent'] }}% کاهش</span>
+                                <h4 class="fw-bold {{ $savedPerKwh >= 0 ? 'text-success' : 'text-danger' }} num-cell mb-0">
+                                    {{ $savedPerKwh > 0 ? '-' : ($savedPerKwh < 0 ? '+' : '') }}{{ number_format($absSavedPerKwh) }}
+                                    <small class="fs-11 fw-normal">ریال/kWh</small>
+                                </h4>
+                                <span class="badge {{ $savedPerKwh >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }} num-cell">
+                                    {{ $absSavedPerKwh > 0 ? abs($profitPctVal) . '% ' . ($savedPerKwh >= 0 ? 'کاهش' : 'افزایش') : 'بدون تغییر' }}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -1230,8 +1390,8 @@
                             <tr>
                                 <th class="text-start ps-3">ردیف‌های صورتحساب و هزینه‌های تامین</th>
                                 <th>حالت ۱: بدون خرید جدید (ریال)</th>
-                                <th>حالت ۲: با سبد خرید بهینه (ریال)</th>
-                                <th>تفاوت / کاهش هزینه (ریال)</th>
+                                <th>حالت ۲: با سبد خرید پیشنهادی (ریال)</th>
+                                <th>تفاوت / تغییر هزینه (ریال)</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -1297,35 +1457,35 @@
                             </tr>
                             </tbody>
                             <tfoot class="table-light fw-bold">
-                            {{-- جمع صورتحساب توانیر --}}
                             <tr>
                                 <td class="text-start ps-3">الف) مبلغ قابل پرداخت صورتحساب برق (قبض)</td>
                                 <td class="num-cell text-danger">{{ number_format($baseBill->currentPeriodTotal()) }}</td>
                                 <td class="num-cell" style="color: var(--brand-green);">{{ number_format($simBill->currentPeriodTotal()) }}</td>
                                 <td class="num-cell text-success">{{ number_format($baseBill->currentPeriodTotal() - $simBill->currentPeriodTotal()) }}</td>
                             </tr>
-                            {{-- نرخ هر کیلووات ساعت فقط قبض --}}
                             <tr>
                                 <td class="text-start ps-3 text-muted">هزینه هر کیلووات‌ساعت در صورتحساب برق (ریال / kWh)</td>
                                 <td class="num-cell text-muted">{{ number_format($baseBillPerKwh) }} ریال</td>
                                 <td class="num-cell text-muted">{{ number_format($simBillPerKwh) }} ریال</td>
                                 <td class="num-cell text-success">{{ number_format($baseBillPerKwh - $simBillPerKwh) }} ریال</td>
                             </tr>
-                            {{-- جمع کل قبض + خرید برق --}}
                             <tr style="background-color: var(--brand-brown-light);">
                                 <td class="text-start ps-3" style="color: var(--brand-brown);">ب) مجموع کل پرداختی مشترک (قبض برق + هزینه خرید قراردادها)</td>
-                                <td class="num-cell text-danger">{{ number_format($fin['baseline_total_outflow']) }}</td>
+                                <td class="num-cell {{ $isProfitable ? 'text-danger' : 'text-success' }}">{{ number_format($fin['baseline_total_outflow']) }}</td>
                                 <td class="num-cell" style="color: var(--brand-brown);">{{ number_format($fin['optimal_total_outflow']) }}</td>
-                                <td class="num-cell text-success">{{ number_format($fin['net_profit']) }}</td>
+                                <td class="num-cell {{ $rawNetDiff >= 0 ? 'text-success' : 'text-danger' }}">
+                                    {{ $rawNetDiff > 0 ? '+' : ($rawNetDiff < 0 ? '-' : '') }}{{ number_format($absNetDiff) }}
+                                </td>
                             </tr>
-                            {{-- نرخ تمام‌شده نهایی هر کیلووات ساعت (قبض + خرید) --}}
                             <tr style="background-color: var(--brand-green-light); font-size: 13.5px;">
                                 <td class="text-start ps-3" style="color: var(--brand-green);">
                                     <i class="ri-award-line align-middle me-1"></i> هزینه تمام‌شده نهایی هر کیلووات‌ساعت (قبض + خرید برق)
                                 </td>
-                                <td class="num-cell text-danger">{{ number_format($baseTotalPerKwh) }} ریال / kWh</td>
-                                <td class="num-cell" style="color: var(--brand-green);">{{ number_format($optTotalPerKwh) }} ریال / kWh</td>
-                                <td class="num-cell text-success">{{ number_format($savedPerKwh) }} ریال کاهش در هر kWh</td>
+                                <td class="num-cell {{ $isProfitable ? 'text-danger' : 'text-success' }}">{{ number_format($baseTotalPerKwh) }} ریال / kWh</td>
+                                <td class="num-cell" style="color: {{ $isProfitable ? 'var(--brand-green)' : '#dc2626' }};">{{ number_format($optTotalPerKwh) }} ریال / kWh</td>
+                                <td class="num-cell {{ $savedPerKwh >= 0 ? 'text-success' : 'text-danger' }}">
+                                    {{ number_format($absSavedPerKwh) }} ریال {{ $savedPerKwh >= 0 ? 'کاهش' : 'افزایش' }} در هر kWh
+                                </td>
                             </tr>
                             </tfoot>
                         </table>
@@ -1335,7 +1495,6 @@
         </div>
     @endif
 
-    {{-- اسکریپت‌ها مستقیماً در انتهای سکشن جهت تضمین ۱۰۰٪ اجرا در تمامی قالب‌ها --}}
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script>
         const purchaseTypes = @json(\App\Models\Purchase::TYPE_TITLE);
@@ -1378,12 +1537,11 @@
                 });
             }
 
-            // فرمت سه‌رقمی زنده هنگام تایپ
             $(document).on('input', '.num-format', function () {
                 $(this).val(addCommas($(this).val()));
+                $(this).removeClass('is-invalid');
             });
 
-            // بررسی مجموع ساعات شبانه‌روز (با دقت اعشاری)
             function checkDailyHoursSum() {
                 let m = parseFloat(faToEn($('#daily_mid').val())) || 0;
                 let p = parseFloat(faToEn($('#daily_peak').val())) || 0;
@@ -1400,7 +1558,6 @@
             $(document).on('input', '.daily-hour-input', checkDailyHoursSum);
             checkDailyHoursSum();
 
-            // محاسبه مجموع مصرف چهار بازه
             function updateConsumptionSum() {
                 let m = parseFloat(removeCommas($('#cons_mid').val())) || 0;
                 let p = parseFloat(removeCommas($('#cons_peak').val())) || 0;
@@ -1412,7 +1569,28 @@
             $(document).on('input', '.cons-input', updateConsumptionSum);
             updateConsumptionSum();
 
-            // شمارنده یکتا برای جلوگیری از تداخل ایندکس پس از حذف ردیف‌ها
+            // همگام‌سازی وضعیت الزامی بودن نرخ‌ها با چک‌باکس‌های کانال‌های مجاز
+            function syncRequiredRatesUI() {
+                const flatAllowed = $('#chkFlat').is(':checked');
+                const slotAllowed = $('#chkSlot').is(':checked');
+                const renAllowed  = $('#chkRen').is(':checked');
+
+                $('#offer_rate_flat').prop('required', flatAllowed);
+                $('#offer_rate_renewable').prop('required', renAllowed);
+                $('#offer_rate_mid, #offer_rate_peak, #offer_rate_low').prop('required', slotAllowed);
+
+                $('.rate-req-star[data-for="flat"]').toggle(flatAllowed);
+                $('.rate-req-star[data-for="renewable"]').toggle(renAllowed);
+                $('.rate-req-star[data-for="slot"]').toggle(slotAllowed);
+
+                if (!flatAllowed) $('#offer_rate_flat').removeClass('is-invalid');
+                if (!renAllowed)  $('#offer_rate_renewable').removeClass('is-invalid');
+                if (!slotAllowed) $('#offer_rate_mid, #offer_rate_peak, #offer_rate_low').removeClass('is-invalid');
+            }
+
+            $(document).on('change', '.channel-allowed-chk', syncRequiredRatesUI);
+            syncRequiredRatesUI();
+
             let existingPurchaseIndex = $('#existing-purchases-container .existing-purchase-row').length;
 
             function buildExistingPurchaseRow(index, data = {}) {
@@ -1467,7 +1645,6 @@
 </div>`;
             }
 
-            // همگام‌سازی نرخ‌های مخفی بازه‌ها در صورتی که کاربر نرخ اصلی ردیف را به‌صورت دستی تغییر دهد
             $(document).on('input', '.existing-base-rate', function () {
                 const cleanVal = removeCommas($(this).val());
                 $(this).closest('.existing-purchase-row').find('.slot-rate-hidden').val(cleanVal);
@@ -1481,7 +1658,6 @@
                 $(this).closest('.existing-purchase-row').remove();
             });
 
-            // مقداردهی اولیه دیماند قراردادی با تغییر مشترک
             $('#customer_id').on('change', function () {
                 let demand = $(this).find('option:selected').data('demand');
                 if (demand !== undefined && demand !== '') {
@@ -1491,7 +1667,6 @@
                 }
             });
 
-            // واکشی نرخ‌ها، ساعات، مصرف و خریدهای قبلی دوره با انتخاب مشترک و دوره
             let setupRequest = null;
 
             $('#customer_id, #period_id').on('change', function () {
@@ -1509,7 +1684,6 @@
                 }, function (res) {
                     if (!res.success) return;
 
-                    // ۱. به‌روزرسانی ساعات شبانه‌روز (اولویت با daily_hours محاسبه‌شده در کنترلر)
                     if (res.daily_hours) {
                         $('#daily_mid').val(res.daily_hours.mid);
                         $('#daily_peak').val(res.daily_hours.peak);
@@ -1518,7 +1692,6 @@
                         $('#r_day_count').val(res.daily_hours.day_count);
                         $('#r_friday_count').val(res.daily_hours.friday_count);
                     } else if (res.rates) {
-                        // Fallback در صورت دریافت مستقیم ساعات ماهانه از rates
                         let r = res.rates;
                         let days = Math.max(1, parseInt(r.day_count, 10) || 30);
                         let fridays = Math.max(1, parseInt(r.friday_count, 10) || 4);
@@ -1533,7 +1706,6 @@
                     }
                     checkDailyHoursSum();
 
-                    // ۲. همگام‌سازی نرخ‌های پیشرفته تعرفه (Rate)
                     if (res.rates) {
                         let r = res.rates;
                         if (r.made16_percent !== undefined) $('#r_made16_percent').val(r.made16_percent);
@@ -1544,7 +1716,6 @@
                         if (r.avg_price_first_stock_board_low !== undefined)  $('#r_fb_low').val(addCommas(r.avg_price_first_stock_board_low));
                     }
 
-                    // ۳. به‌روزرسانی مقادیر مصرف یا پاک‌سازی مقادیر مشترک قبلی در صورت نبود سابقه
                     if (res.consumption) {
                         $('#apply_abuse_penalty').val(res.consumption.apply_abuse_penalty ? '1' : '0');
                         $('#cons_mid').val(addCommas(res.consumption.mid));
@@ -1563,7 +1734,6 @@
                     }
                     updateConsumptionSum();
 
-                    // ۴. بازسازی لیست خریدهای اجباری/قبلی ثبت‌شده برای مشترک در این دوره
                     const $container = $('#existing-purchases-container');
                     $container.empty();
                     existingPurchaseIndex = 0;
@@ -1576,8 +1746,89 @@
                 });
             });
 
+            // هماهنگ‌سازی کانال‌های سبد هنگام فعال‌سازی «الزام صفر شدن تامین از شبکه»
+            $('#btnZeroGrid').on('change', function () {
+                if ($(this).is(':checked')) {
+                    if (!$('#chkFlat').is(':checked') && !$('#chkSlot').is(':checked') && !$('#chkRen').is(':checked')) {
+                        $('#chkFlat, #chkSlot').prop('checked', true);
+                    }
+                    const fridayUse = parseFloat(removeCommas($('#cons_friday').val())) || 0;
+                    if (fridayUse > 0 && !$('#swFriday').is(':checked') && !$('#chkSlot').is(':checked')) {
+                        $('#chkSlot').prop('checked', true);
+                    }
+                    syncRequiredRatesUI();
+                }
+            });
+
+            // اجرای سریع یک‌کلیکی از نوار نتایج
+            $('#btn-quick-toggle-zero-grid').on('click', function () {
+                const $chk = $('#btnZeroGrid');
+                $chk.prop('checked', !$chk.is(':checked')).trigger('change');
+                $('#advisor-form').trigger('submit');
+            });
+
+            // اعتبارسنجی اجباری ورود نرخ‌ها پیش از ارسال فرم
+            function validateOfferRatesBeforeSubmit() {
+                const $alertBox = $('#rate-validation-alert');
+                const $alertMsg = $('#rate-validation-message');
+                $alertBox.addClass('d-none');
+                $('.offer-rate-input').removeClass('is-invalid');
+
+                const flatAllowed = $('#chkFlat').is(':checked');
+                const slotAllowed = $('#chkSlot').is(':checked');
+                const renAllowed  = $('#chkRen').is(':checked');
+
+                if (!flatAllowed && !slotAllowed && !renAllowed) {
+                    $alertMsg.text('لطفاً حداقل یکی از گزینه‌های مجاز در سبد (بار ثابت، بار بازه‌ای یا تجدیدپذیر) را انتخاب کنید.');
+                    $alertBox.removeClass('d-none');
+                    $('#inputFormCollapse').collapse('show');
+                    $alertBox[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return false;
+                }
+
+                const inputsToCheck = [];
+                if (flatAllowed) inputsToCheck.push($('#offer_rate_flat'));
+                if (renAllowed)  inputsToCheck.push($('#offer_rate_renewable'));
+                if (slotAllowed) {
+                    inputsToCheck.push($('#offer_rate_mid'), $('#offer_rate_peak'), $('#offer_rate_low'));
+                }
+
+                const missingLabels = [];
+                let $firstInvalid = null;
+
+                inputsToCheck.forEach(($input) => {
+                    const rawVal = removeCommas($input.val());
+                    const numVal = parseFloat(rawVal);
+
+                    if (rawVal === '' || isNaN(numVal) || numVal <= 0) {
+                        $input.addClass('is-invalid');
+                        missingLabels.push($input.data('label'));
+                        if (!$firstInvalid) {
+                            $firstInvalid = $input;
+                        }
+                    }
+                });
+
+                if (missingLabels.length > 0) {
+                    $alertMsg.text('برای محاسبه بهینه‌ترین سبد، وارد کردن مقدار معتبر (بزرگ‌تر از صفر) برای نرخ‌های زیر الزامی است: ' + missingLabels.join('، '));
+                    $alertBox.removeClass('d-none');
+                    $('#inputFormCollapse').collapse('show');
+                    if ($firstInvalid) {
+                        $firstInvalid.trigger('focus');
+                    }
+                    return false;
+                }
+
+                return true;
+            }
+
             // پاک‌سازی و استانداردسازی تمام اعداد پیش از ارسال فرم
-            $('#advisor-form').on('submit', function () {
+            $('#advisor-form').on('submit', function (e) {
+                if (!validateOfferRatesBeforeSubmit()) {
+                    e.preventDefault();
+                    return false;
+                }
+
                 $(this).find('input[type="text"], input[type="number"]').each(function () {
                     let val = $(this).val();
                     if (val !== '') {
@@ -1585,7 +1836,7 @@
                     }
                 });
 
-                const $submitBtn = $(this).find('button[type="submit"]');
+                const $submitBtn = $('#btn-submit-advisor');
                 $submitBtn.prop('disabled', true).html('<i class="ri-loader-4-line ri-spin align-middle me-1"></i> در حال محاسبه سبد بهینه...');
             });
         });

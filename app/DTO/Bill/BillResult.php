@@ -27,7 +27,8 @@ class BillResult
         public mixed $reactive,
         public mixed $loadFactor,
         public mixed $customer = null,
-        public ?TransitCalculator $transit = null
+        public ?TransitCalculator $transit = null,
+        public float $article3Arrears = 0.0
     ) {}
 
     /**
@@ -68,12 +69,28 @@ class BillResult
         return $this->transit ? $this->transit->totalPrice() : $this->transitPrice;
     }
 
+    /**
+     * معوقات ماده ۳ قانون مانع زدایی صنعت برق
+     */
+    public function article3Arrears(): float
+    {
+        if ($this->article3Arrears != 0.0) {
+            return (float) $this->article3Arrears;
+        }
+
+        return (float) (
+            $this->consum?->article3_arrears
+            ?? $this->consum?->article3Arrears
+            ?? 0.0
+        );
+    }
+
     // =========================================================================
     // ۱. مبالغ مالی صورتحساب
     // =========================================================================
 
     /**
-     * جمع صورتحساب دوره جاری (بدون بدهی قبلی و تعدیلات)
+     * جمع صورتحساب دوره جاری (مطابق ساختار توانیر: شامل تعدیل بهای برق دوره و بدون بدهی قبلی)
      */
     public function currentPeriodTotal(): float
     {
@@ -85,29 +102,27 @@ class BillResult
             + $this->abuseOfPowerPrice
             + $this->abonmanPrice
             + $this->chargePrice
+            + $this->adjustment
             - $this->unUsedPurchaseDeduction
             + $this->taxPrice;
 
-        // در صورتحساب یکجا (تجمیعی)، بهای خالص ترانزیت در جمع دوره لحاظ می‌شود
+        // در صورتحساب یکجا (تجمیعی)، بهای خالص و تعدیلات ترانزیت در جمع دوره لحاظ می‌شود
         // (مالیات ترانزیت قبلاً در پایه مالیاتی taxPrice محاسبه شده است)
         if ($this->isUnifiedBill()) {
-            $total += $this->transitPrice;
+            $total += $this->transitPrice + $this->transitAdjustment();
         }
 
         return (float) $total;
     }
 
     /**
-     * مبلغ کل قابل پرداخت صورتحساب (با احتساب بدهی و تعدیلات)
+     * مبلغ کل قابل پرداخت صورتحساب (صورتحساب دوره جاری + بدهی قبلی + معوقات ماده ۳)
      */
     public function totalPrice(): float
     {
-        $total = $this->currentPeriodTotal() + $this->debt + $this->adjustment;
-
-        // در صورتحساب یکجا، تعدیلات ترانزیت نیز به مبلغ نهایی اضافه می‌شود
-        if ($this->isUnifiedBill()) {
-            $total += $this->transitAdjustment();
-        }
+        $total = $this->currentPeriodTotal()
+            + $this->debt
+            + $this->article3Arrears();
 
         return (float) $total;
     }
@@ -199,21 +214,17 @@ class BillResult
         return max(0.0, $this->maxDemand() - $this->contractPower());
     }
 
-    /**
-     * بررسی شمول جریمه تجاوز از قدرت (با رعایت وضعیت معافیت apply_abuse_penalty)
-     */
+    /** بررسی عبور دیماند از قدرت قراردادی، مستقل از اعمال جریمه */
     public function hasDemandAbuse(): bool
     {
-        $applyPenalty = $this->consum?->applyAbusePenalty
-            ?? $this->consum?->apply_abuse_penalty
-            ?? true;
-
-        if (!$applyPenalty) {
-            return $this->abuseOfPowerPrice > 0;
-        }
-
         return $this->abuseOfPowerPrice > 0
             || ($this->contractPower() > 0 && $this->maxDemand() > $this->contractPower());
+    }
+
+    /** آیا مبلغ جریمه تجاوز از قدرت در صورتحساب محاسبه شده است؟ */
+    public function hasDemandPenalty(): bool
+    {
+        return $this->abuseOfPowerPrice > 0;
     }
 
     /**
@@ -293,20 +304,29 @@ class BillResult
             'unused_deduction'    => round($this->unUsedPurchaseDeduction),
             'charge'              => round($this->chargePrice),
             'tax'                 => round($this->taxPrice),
-            'debt'                => round($this->debt),
             'adjustment'          => round($this->adjustment),
             'current_period'      => round($this->currentPeriodTotal()),
+            'article3_arrears'    => round($this->article3Arrears()),
+            'debt'                => round($this->debt),
             'total_payable'       => round($this->totalPrice()),
             'total_active_kwh'    => round($this->totalActiveConsumption()),
             'max_demand'          => $this->maxDemand(),
             'contract_power'      => $this->contractPower(),
             'excess_demand'       => $this->excessDemand(),
             'has_demand_abuse'    => $this->hasDemandAbuse(),
+            'has_demand_penalty'  => $this->hasDemandPenalty(),
             'cos_phi'             => $this->cosPhi(),
             'load_factor'         => $this->loadFactor(),
             'load_factor_summary' => $this->loadFactorSummary(),
             'reactive_summary'    => $this->reactiveSummary(),
             'details'             => $this->details,
         ];
+    }
+    public function transitDebt(): float
+    {
+        return (float) (
+            $this->consum?->transit_debt
+            ?? ($this->consum?->official_transit_bill['transit_debt'] ?? 0.0)
+        );
     }
 }

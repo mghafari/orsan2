@@ -11,6 +11,7 @@ use App\Services\Bill\PurchasesBag;
 use App\Services\Bill\Rate;
 use App\ValueObjects\ConsumData;
 use App\ValueObjects\PurchaseData;
+use InvalidArgumentException;
 
 class OptimalProcurementService
 {
@@ -25,13 +26,15 @@ class OptimalProcurementService
 
     /**
      * طراحی بهترین سبد خرید با کمترین مجموع هزینه (خرید + صورتحساب + ترانزیت + مالیات)
+     *
+     * @throws InvalidArgumentException
      */
     public function optimize(Customer $customer, array $baseRateData, array $input): array
     {
         // ۱. اعمال تغییرات کاربر روی ساعات دوره و نرخ‌های پایه شیء Rate
         $mergedRateArray = $this->buildModifiedRateArray($baseRateData, $input);
-        $rate          = new Rate($mergedRateArray);
-        $vatMultiplier = $this->getVatMultiplier($rate);
+        $rate            = new Rate($mergedRateArray);
+        $vatMultiplier   = $this->getVatMultiplier($rate);
 
         // استخراج ساعات کل دوره به تفکیک بازه
         $hours = [
@@ -53,15 +56,15 @@ class OptimalProcurementService
         $usePower      = (float) ($input['use_power'] ?? $contractPower);
 
         $tempConsumptionModel = new Consumption([
-            'customer_id'     => $customer->id,
-            'period_id'       => $input['period_id'] ?? null,
-            'all_mid_use'     => $consumption['mid'],
-            'all_pik_use'     => $consumption['peak'],
-            'all_low_use'     => $consumption['low'],
-            'all_friday_use'  => $consumption['friday'],
-            'reactive_use'    => (float) ($input['reactive_use'] ?? 0),
-            'contract_power'  => $contractPower,
-            'use_power'       => $usePower,
+            'customer_id'         => $customer->id,
+            'period_id'           => $input['period_id'] ?? null,
+            'all_mid_use'         => $consumption['mid'],
+            'all_pik_use'         => $consumption['peak'],
+            'all_low_use'         => $consumption['low'],
+            'all_friday_use'      => $consumption['friday'],
+            'reactive_use'        => (float) ($input['reactive_use'] ?? 0),
+            'contract_power'      => $contractPower,
+            'use_power'           => $usePower,
             'apply_abuse_penalty' => filter_var(
                 $input['apply_abuse_penalty'] ?? true,
                 FILTER_VALIDATE_BOOLEAN
@@ -69,9 +72,9 @@ class OptimalProcurementService
             // مشاور همیشه قبض انرژی و ترانزیت را جداگانه شبیه‌سازی می‌کند
             // تا جمع هزینه همه سناریوها روی یک مبنای واحد باشد.
             'billing_structure_type' => ConsumData::BILLING_SEPARATE,
-            'debt'            => 0,
-            'adjustment'      => 0,
-            'adjustment_type' => 0,
+            'debt'                   => 0,
+            'adjustment'             => 0,
+            'adjustment_type'        => 0,
         ]);
         $consumData = ConsumData::fromModel($tempConsumptionModel);
 
@@ -100,13 +103,26 @@ class OptimalProcurementService
         ];
 
         $allowed = [
-            'renewable' => (bool) ($input['allowed']['renewable'] ?? true),
-            'flat'      => (bool) ($input['allowed']['flat'] ?? true),
-            'slot'      => (bool) ($input['allowed']['slot'] ?? true),
+            'renewable' => filter_var($input['allowed']['renewable'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'flat'      => filter_var($input['allowed']['flat'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'slot'      => filter_var($input['allowed']['slot'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ];
 
-        $includeFridayInFlat = (bool) ($input['include_friday_in_flat'] ?? false);
-        $enforceBasket       = (bool) ($input['enforce_basket'] ?? false);
+        $includeFridayInFlat = filter_var($input['include_friday_in_flat'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $enforceBasket       = filter_var($input['enforce_basket'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $zeroGridSupply      = filter_var($input['zero_grid_supply'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if ($zeroGridSupply) {
+            $this->validateZeroGridConstraints(
+                $consumption,
+                $existingSlotTotals,
+                $hours,
+                $offerRates,
+                $allowed,
+                $includeFridayInFlat,
+                $enforceBasket
+            );
+        }
 
         // ۶. تولید کاندیداهای خرید تجدیدپذیر (عدم خرید یا پوشش تعهد ماده ۱۶ به صورت بار ثابت)
         $renewableCandidates = $this->buildRenewableCandidates(
@@ -154,10 +170,17 @@ class OptimalProcurementService
                     $offerRates,
                     $allowed['slot'],
                     $includeFridayInFlat,
+                    $enforceBasket,
+                    $zeroGridSupply,
                     $rate,
                     $consumData,
                     $customer
                 );
+
+                // در حالت zeroGridSupply، ترکیب‌هایی که نتوانند تامین شبکه را صفر کنند null برمی‌گردانند
+                if ($eval === null) {
+                    continue;
+                }
 
                 if ($bestEvaluation === null) {
                     $bestEvaluation = $eval;
@@ -174,6 +197,12 @@ class OptimalProcurementService
                     $bestEvaluation = $eval;
                 }
             }
+        }
+
+        if ($bestEvaluation === null) {
+            throw new InvalidArgumentException(
+                'با قیود و نرخ‌های فعلی (از جمله سقف قدرت قراردادی یا کانال‌های مجاز)، امکان صفر کردن کامل تأمین از شبکه وجود ندارد. لطفاً کانال «بار بازه‌ای» و نرخ‌های آن یا سقف قدرت قراردادی را بررسی کنید.'
+            );
         }
 
         // ۸. تحلیل تکمیلی تجدیدپذیر برای نمایش علت تصمیم به کاربر
@@ -223,13 +252,85 @@ class OptimalProcurementService
                 'net_profit'              => round($netSavings),
                 'raw_net_diff'            => round($rawDiff),
                 'is_profitable'           => $rawDiff >= 0,
+                'zero_grid_supply'        => $zeroGridSupply,
                 'profit_percent'          => $baselineSystemCost > 0
                     ? round(($rawDiff / $baselineSystemCost) * 100, 2)
                     : 0,
             ],
+            'constraints' => [
+                'zero_grid_supply'       => $zeroGridSupply,
+                'include_friday_in_flat' => $includeFridayInFlat,
+                'enforce_basket'         => $enforceBasket,
+            ],
             'applied_hours' => $hours,
             'applied_rates' => $rate->toArray(),
         ];
+    }
+
+    /**
+     * بررسی پیشینی امکان صفر شدن تأمین از شبکه با توجه به کانال‌های مجاز و نرخ‌های پیشنهادی
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function validateZeroGridConstraints(
+        array $consumption,
+        array $existingSlotTotals,
+        array $hours,
+        array $offerRates,
+        array $allowed,
+        bool $includeFridayInFlat,
+        bool $enforceBasket
+    ): void {
+        $netConsumption = [];
+        foreach (self::SLOTS as $s) {
+            $netConsumption[$s] = max(0.0, round(($consumption[$s] ?? 0.0) - ($existingSlotTotals[$s] ?? 0.0), 2));
+        }
+
+        // اگر کل مصرف از طریق خریدهای قبلی پوشش داده شده باشد، نیازی به خرید جدید نیست
+        if (array_sum($netConsumption) <= 0.05) {
+            return;
+        }
+
+        $canUseFlat = $allowed['flat'] && ($offerRates['flat'] > 0);
+        $canUseSlot = $allowed['slot'];
+        $canUseRen  = $allowed['renewable'] && ($offerRates['renewable'] > 0);
+
+        if ($enforceBasket && !$canUseFlat) {
+            throw new InvalidArgumentException(
+                'با فعال بودن «الزام سبد (ثابت ◄ بازه‌ای)»، گزینه «بار ثابت» همراه با نرخ معتبر نیز باید فعال باشد.'
+            );
+        }
+
+        if (!$canUseFlat && !$canUseSlot && !$canUseRen) {
+            throw new InvalidArgumentException(
+                'برای الزام صفر شدن تأمین از شبکه، حداقل یکی از کانال‌های خرید (بار ثابت یا بار بازه‌ای) همراه با نرخ معتبر باید فعال باشد.'
+            );
+        }
+
+        // بررسی پوشش‌پذیری تک‌تک بازه‌های دارای مصرف باقیمانده
+        $activeFlatSlots = $includeFridayInFlat ? self::SLOTS : ['mid', 'peak', 'low'];
+
+        foreach (self::SLOTS as $s) {
+            if ($netConsumption[$s] <= 0.05) {
+                continue;
+            }
+
+            $coveredByFlat = $canUseFlat && in_array($s, $activeFlatSlots, true) && (($hours[$s] ?? 0) > 0);
+            $coveredBySlot = $canUseSlot && (($offerRates[$s] ?? 0) > 0);
+
+            if (!$coveredByFlat && !$coveredBySlot) {
+                if ($s === 'friday' && !$includeFridayInFlat) {
+                    throw new InvalidArgumentException(
+                        'مشترک در «اوج جمعه» مصرف دارد؛ برای صفر شدن تأمین از شبکه، یا گزینه «جمعه در بار ثابت» را فعال کنید یا «بار بازه‌ای» را با نرخ اوج‌بار مجاز نمایید.'
+                    );
+                }
+
+                $slotName = self::SLOT_LABELS[$s] ?? $s;
+                throw new InvalidArgumentException(
+                    "امکان پوشش کامل مصرف بازه «{$slotName}» وجود ندارد؛ برای صفر شدن تأمین از شبکه، نرخ بار ثابت یا نرخ بازه‌ای «{$slotName}» را وارد کنید."
+                );
+            }
+        }
     }
 
     /**
@@ -246,10 +347,12 @@ class OptimalProcurementService
         array $offerRates,
         bool $slotAllowed,
         bool $includeFridayInFlat,
+        bool $enforceBasket,
+        bool $zeroGridSupply,
         Rate $rate,
         ConsumData $consumData,
         Customer $customer
-    ): array {
+    ): ?array {
         $activeFlatSlots = $includeFridayInFlat ? self::SLOTS : ['mid', 'peak', 'low'];
         $vatMultiplier   = $this->getVatMultiplier($rate);
 
@@ -258,17 +361,41 @@ class OptimalProcurementService
         $totalFlatKwh = 0.0;
         foreach (self::SLOTS as $s) {
             $fKwh = in_array($s, $activeFlatSlots, true) ? round($flatKw * $hours[$s], 2) : 0.0;
+
+            // جلوگیری از کسری کاذب ناشی از گردکردن اعشاری نقطه شکست
+            if (abs(($remainingSlotCons[$s] ?? 0.0) - $fKwh) < 0.05) {
+                $fKwh = round((float) ($remainingSlotCons[$s] ?? 0.0), 2);
+            }
+
             $flatSlotsKwh[$s] = $fKwh;
             $totalFlatKwh += $fKwh;
         }
         $flatCost = round($totalFlatKwh * $offerRates['flat']);
 
-        // ۲. تصمیم‌گیری تجمعی خرید بار بازه‌ای فقط تا سقف کسری خالص باقیمانده هر بازه
+        // ۲. تصمیم‌گیری خرید بار بازه‌ای تا سقف کسری خالص باقیمانده هر بازه
         $slotSlotsKwh = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
         $totalSlotKwh = 0.0;
         $slotCost     = 0.0;
 
-        if ($slotAllowed) {
+        if ($zeroGridSupply) {
+            // حالت الزام صفر شدن تأمین از شبکه: تمام کسری باقیمانده هر بازه باید خریداری شود
+            foreach (self::SLOTS as $s) {
+                $deficit = max(0.0, round(($remainingSlotCons[$s] ?? 0.0) - $flatSlotsKwh[$s], 2));
+                if ($deficit <= 0.0) {
+                    continue;
+                }
+
+                $sRate = (float) ($offerRates[$s] ?? 0.0);
+                if (!$slotAllowed || $sRate <= 0) {
+                    return null;
+                }
+
+                $slotSlotsKwh[$s] = $deficit;
+                $totalSlotKwh    += $deficit;
+                $slotCost        += round($deficit * $sRate);
+            }
+        } elseif ($slotAllowed) {
+            // حالت اقتصادی آزاد: خرید بازه‌ای فقط در بازه‌هایی که مجموع هزینه را کاهش دهد
             $niabatRates  = $rate->niabatRate();
             $orderedSlots = self::SLOTS;
             usort($orderedSlots, fn(string $a, string $b) => ($niabatRates[$b] ?? 0) <=> ($niabatRates[$a] ?? 0));
@@ -287,8 +414,8 @@ class OptimalProcurementService
             );
 
             foreach ($orderedSlots as $s) {
-                $deficit = max(0.0, round($remainingSlotCons[$s] - $flatSlotsKwh[$s], 2));
-                $sRate   = $offerRates[$s];
+                $deficit = max(0.0, round(($remainingSlotCons[$s] ?? 0.0) - $flatSlotsKwh[$s], 2));
+                $sRate   = (float) ($offerRates[$s] ?? 0.0);
 
                 if ($deficit > 0 && $sRate > 0) {
                     $candidateSlots     = $slotSlotsKwh;
@@ -315,6 +442,11 @@ class OptimalProcurementService
                     }
                 }
             }
+        }
+
+        // بررسی شرط الزام سبد (ثابت ◄ بازه‌ای): در صورت خرید بازه‌ای باید بار ثابت نیز وجود داشته باشد
+        if ($enforceBasket && $totalSlotKwh > 0 && $flatKw <= 0.0001) {
+            return null;
         }
 
         // ۳. هزینه اقتصادی واقعی (بدون احتساب تخفیف مابه‌التفاوت روی مازاد مصرف‌نشده) جهت مقایسه عادلانه سناریوها
@@ -397,16 +529,16 @@ class OptimalProcurementService
         $unUsedRates   = $rate->unUsedRate();
 
         // جداسازی مقدار مصرف‌شده از مازاد عدم مصرف برای بار ثابت و بار بازه‌ای
-        $consumedFlat = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
-        $consumedSlot = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $consumedFlat         = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
+        $consumedSlot         = ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
         $surplusRefundWithVat = 0.0;
 
         foreach (self::SLOTS as $s) {
             $rem = $remainingSlotCons[$s] ?? 0.0;
 
-            $cFlat = min($flatSlotsKwh[$s] ?? 0.0, $rem);
+            $cFlat        = min($flatSlotsKwh[$s] ?? 0.0, $rem);
             $remAfterFlat = max(0.0, $rem - $cFlat);
-            $cSlot = min($slotSlotsKwh[$s] ?? 0.0, $remAfterFlat);
+            $cSlot        = min($slotSlotsKwh[$s] ?? 0.0, $remAfterFlat);
 
             $consumedFlat[$s] = $cFlat;
             $consumedSlot[$s] = $cSlot;
@@ -415,7 +547,7 @@ class OptimalProcurementService
             $surplusInSlot  = max(0.0, $totalNewInSlot - ($cFlat + $cSlot));
 
             if ($surplusInSlot > 0) {
-                $refundRate = (float) ($unUsedRates[$s] ?? 0.0);
+                $refundRate            = (float) ($unUsedRates[$s] ?? 0.0);
                 $surplusRefundWithVat += ($surplusInSlot * $refundRate * $vatMultiplier);
             }
         }

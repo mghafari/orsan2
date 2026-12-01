@@ -5,6 +5,8 @@ namespace App\Services\Bill;
 use App\Models\Purchase;
 use App\ValueObjects\PurchaseData;
 use Illuminate\Support\Collection;
+use App\Models\Consumption;
+use App\ValueObjects\ConsumData;
 
 class PurchasesBag
 {
@@ -263,7 +265,17 @@ class PurchasesBag
         return $this->sumPeriodsByTypes([Purchase::TYPE_FREE_BOARD]);
     }
 
-    public function exemptFromFuel($consumption = null): float
+    /**
+     * محاسبه تفکیک‌شده انرژی مصرف‌شده از خریدهای معاف از سوخت نیروگاهی در ۴ بازه زمانی (kWh)
+     *
+     * @return array{mid: float, peak: float, low: float, friday: float}
+     */
+    /**
+     * محاسبه تفکیک‌شده انرژی مصرف‌شده از خریدهای معاف از سوخت نیروگاهی در ۴ بازه زمانی (kWh)
+     *
+     * @return array{mid: float, peak: float, low: float, friday: float}
+     */
+    public function exemptFromFuelByBand(ConsumData|Consumption|null $consumption = null): array
     {
         $excludedTypes = [
             Purchase::TYPE_BILATERAL,
@@ -276,11 +288,21 @@ class PurchasesBag
         });
 
         if ($exemptPurchases->isEmpty()) {
-            return 0.0;
+            return ['mid' => 0.0, 'peak' => 0.0, 'low' => 0.0, 'friday' => 0.0];
         }
 
+        $buyMid    = (float) $exemptPurchases->sum('mid');
+        $buyPeak   = (float) $exemptPurchases->sum('peak');
+        $buyLow    = (float) $exemptPurchases->sum('low');
+        $buyFriday = (float) $exemptPurchases->sum('friday');
+
         if (!$consumption) {
-            return (float) $exemptPurchases->sum(fn(PurchaseData $p) => $p->total());
+            return [
+                'mid'    => $buyMid,
+                'peak'   => $buyPeak,
+                'low'    => $buyLow,
+                'friday' => $buyFriday,
+            ];
         }
 
         $cMid    = (float) ($consumption->mid ?? $consumption->all_mid_use ?? 0);
@@ -288,17 +310,20 @@ class PurchasesBag
         $cLow    = (float) ($consumption->low ?? $consumption->all_low_use ?? 0);
         $cFriday = (float) ($consumption->friday ?? $consumption->all_friday_use ?? 0);
 
-        $buyMid    = (float) $exemptPurchases->sum('mid');
-        $buyPeak   = (float) $exemptPurchases->sum('peak');
-        $buyLow    = (float) $exemptPurchases->sum('low');
-        $buyFriday = (float) $exemptPurchases->sum('friday');
+        return [
+            'mid'    => min($cMid, $buyMid),
+            'peak'   => min($cPeak, $buyPeak),
+            'low'    => min($cLow, $buyLow),
+            'friday' => min($cFriday, $buyFriday),
+        ];
+    }
 
-        return (float) (
-            min($cMid, $buyMid) +
-            min($cPeak, $buyPeak) +
-            min($cLow, $buyLow) +
-            min($cFriday, $buyFriday)
-        );
+    /**
+     * مجموع کل کیلووات‌ساعت مصرف‌شده از محل قراردادهای معاف از سوخت نیروگاهی
+     */
+    public function exemptFromFuel(ConsumData|Consumption|null $consumption = null): float
+    {
+        return (float) array_sum($this->exemptFromFuelByBand($consumption));
     }
 
     protected function sumPeriodsByTypes(array $types): array

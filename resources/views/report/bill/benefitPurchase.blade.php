@@ -25,7 +25,7 @@
         <h6 class="card-title mb-0 fw-bold text-custom-brown">
             <i class="ri-funds-line align-middle me-1 text-success"></i> تحلیل سودآوری سبد خریدهای انرژی
         </h6>
-        <span class="badge bg-light text-muted border font-monospace fs-12">
+        <span class="badge bg-light text-muted border  fs-12">
             مقایسه با تعرفه شبکه سراسری
         </span>
     </div>
@@ -75,48 +75,48 @@
                         </td>
 
                         {{-- میزان خرید --}}
-                        <td class="font-monospace py-3 {{ $hasPurchase ? 'fw-bold text-dark' : 'text-muted' }}">
+                        <td class=" py-3 {{ $hasPurchase ? 'fw-bold text-dark' : 'text-muted' }}">
                             {{ number_format($res->amountPurchase ?? 0) }}
                         </td>
 
                         {{-- نرخ میان‌باری --}}
-                        <td class="font-monospace py-3 text-muted">
+                        <td class=" py-3 text-muted">
                             {{ $hasPurchase && $rateMid > 0 ? number_format($rateMid) : '-' }}
                         </td>
 
                         {{-- نرخ اوج‌بار --}}
-                        <td class="font-monospace py-3 text-muted">
+                        <td class=" py-3 text-muted">
                             {{ $hasPurchase && $ratePeak > 0 ? number_format($ratePeak) : '-' }}
                         </td>
 
                         {{-- نرخ کم‌باری --}}
-                        <td class="font-monospace py-3 text-muted">
+                        <td class=" py-3 text-muted">
                             {{ $hasPurchase && $rateLow > 0 ? number_format($rateLow) : '-' }}
                         </td>
 
                         {{-- نرخ جمعه --}}
-                        <td class="font-monospace py-3 text-muted">
+                        <td class=" py-3 text-muted">
                             {{ $hasPurchase && $rateFriday > 0 ? number_format($rateFriday) : '-' }}
                         </td>
 
                         {{-- بهای پرداختی با احتساب ارزش افزوده --}}
-                        <td class="font-monospace py-3 text-dark">
+                        <td class=" py-3 text-dark">
                             {{ number_format($res->purchaseCost ?? 0) }}
                         </td>
 
                         {{-- سود حاصل از خرید --}}
-                        <td class="font-monospace py-3 fw-bold {{ $isProfitable ? 'text-success' : 'text-danger' }}">
+                        <td class=" py-3 fw-bold {{ $isProfitable ? 'text-success' : 'text-danger' }}">
                             {{ number_format($res->difference ?? 0) }}
                         </td>
 
                         {{-- درصد کاهش هزینه --}}
                         <td class="py-3 bg-light">
                             @if($hasPurchase)
-                                <span class="badge {{ $isProfitable ? 'bg-success' : 'bg-danger' }} font-monospace fs-12">
+                                <span class="badge {{ $isProfitable ? 'bg-success' : 'bg-danger' }}  fs-12">
                                     {{ ($res->percent ?? 0) > 0 ? '+' : '' }}{{ $res->percent ?? 0 }}%
                                 </span>
                             @else
-                                <span class="text-muted font-monospace fs-12">۰%</span>
+                                <span class="text-muted  fs-12">۰%</span>
                             @endif
                         </td>
                     </tr>
@@ -133,14 +133,14 @@
                 <tfoot class="table-light fw-bold text-center border-top border-2">
                 <tr>
                     <td class="py-3 text-dark text-start ps-3">جمع کل سبد خرید</td>
-                    <td class="py-3 font-monospace fs-15 text-dark">{{ number_format($totalPurchaseAmount) }}</td>
+                    <td class="py-3  fs-15 text-dark">{{ number_format($totalPurchaseAmount) }}</td>
                     <td class="py-3" colspan="4"></td>
-                    <td class="py-3 font-monospace fs-15 text-dark">{{ number_format($totalPurchaseCost) }}</td>
-                    <td class="py-3 font-monospace fs-15 {{ $isTotalProfitable ? 'text-success' : 'text-danger' }}">
+                    <td class="py-3  fs-15 text-dark">{{ number_format($totalPurchaseCost) }}</td>
+                    <td class="py-3  fs-15 {{ $isTotalProfitable ? 'text-success' : 'text-danger' }}">
                         {{ number_format($totalProfit) }}
                     </td>
                     <td class="py-3 bg-light">
-                        <span class="badge {{ $isTotalProfitable ? 'bg-custom-green' : 'bg-danger' }} font-monospace fs-13 px-2 py-1">
+                        <span class="badge {{ $isTotalProfitable ? 'bg-custom-green' : 'bg-danger' }}  fs-13 px-2 py-1">
                             {{ $overallPercent > 0 ? '+' : '' }}{{ $overallPercent }}%
                         </span>
                     </td>

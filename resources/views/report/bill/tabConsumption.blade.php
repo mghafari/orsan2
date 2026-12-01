@@ -19,7 +19,7 @@
                             <i class="ri-flashlight-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
+                    <h4 class="fw-bold  text-dark mb-1 fs-20">
                         {{ number_format($totalActiveKwh) }}
                         <span class="fs-12 fw-normal text-muted">kWh</span>
                     </h4>
@@ -37,7 +37,7 @@
                             <i class="ri-pulse-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace {{ $cosPhi >= 0.90 ? 'text-success' : 'text-danger' }} mb-1 fs-20" dir="ltr">
+                    <h4 class="fw-bold  {{ $cosPhi >= 0.90 ? 'text-success' : 'text-danger' }} mb-1 fs-20" dir="ltr">
                         {{ number_format($cosPhi, 2) }}
                     </h4>
                     <span class="fs-11 text-muted">حد استاندارد توانیر: حداقل ۰.۹۰</span>
@@ -54,7 +54,7 @@
                             <i class="ri-bubble-chart-line fs-18"></i>
                         </div>
                     </div>
-                    <h4 class="fw-bold font-monospace text-dark mb-1 fs-20">
+                    <h4 class="fw-bold  text-dark mb-1 fs-20">
                         {{ number_format($reactiveKvarh) }}
                         <span class="fs-12 fw-normal text-muted">kVARh</span>
                     </h4>

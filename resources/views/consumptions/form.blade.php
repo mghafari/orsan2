@@ -2,6 +2,12 @@
 
 @php
     $isEdit = $consumption->exists;
+    $preselectedCustomerId = old('customer_id', $consumption->customer_id ?? request('customer_id'));
+    $preselectedCustomer = $customers->firstWhere('id', $preselectedCustomerId);
+    $initialBillingStructure = (int) old(
+        'billing_structure_type',
+        $consumption->billing_structure_type ?? ($preselectedCustomer->billing_structure_type ?? 1)
+    );
 @endphp
 
 @section('title', $isEdit ? 'ویرایش کارکرد مصرف و صورتحساب‌ها' : 'ثبت کارکرد مصرف و صورتحساب‌ها')
@@ -43,7 +49,6 @@
             border-color: #198754 !important;
             transition: all 0.2s ease-in-out;
         }
-        .ai-glow-fade { transition: all 1.2s ease; }
         .fs-8 { font-size: 8px !important; }
         .fs-10 { font-size: 10px !important; }
         .fs-11 { font-size: 11px !important; }
@@ -61,18 +66,33 @@
             cursor: pointer;
             overflow: hidden;
         }
-        .extractor-card:hover {
+        .extractor-card:hover:not(.extractor-disabled),
+        .extractor-card.drag-over:not(.extractor-disabled) {
             transform: translateY(-2px);
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+            border-style: solid;
         }
         .extractor-card-energy {
-            border-color: rgba(20, 61, 43, 0.25);
+            border-color: rgba(20, 61, 43, 0.28);
             background: linear-gradient(180deg, #ffffff 0%, #f4f8f5 100%);
         }
         .extractor-card-transit {
-            border-color: rgba(133, 77, 14, 0.25);
+            border-color: rgba(133, 77, 14, 0.28);
             background: linear-gradient(180deg, #ffffff 0%, #fcf9f2 100%);
         }
+
+        /* حالت غیرفعال و کمرنگ برای کارت ترانزیت در ساختار تک‌قبضه */
+        .extractor-card.extractor-disabled {
+            opacity: 0.45 !important;
+            filter: grayscale(0.65);
+            pointer-events: none;
+            cursor: not-allowed;
+            background: #f8fafc !important;
+            border-color: #cbd5e1 !important;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+
         .btn-extractor-action {
             display: inline-flex;
             align-items: center;
@@ -119,18 +139,13 @@
             100% { background-position: 200% 0; }
         }
 
-        .structure-radio-card {
-            transition: all 0.2s ease;
-            cursor: pointer;
-        }
-        .structure-radio-card:hover {
-            border-color: #143d2b !important;
-            background-color: #f8faf9 !important;
-        }
-        .structure-radio-card.active-struct {
-            border-color: #143d2b !important;
-            background-color: #f0f7f3 !important;
-            box-shadow: 0 2px 6px rgba(20, 61, 43, 0.08);
+        /* نوار فشرده سوییچ ساختار صورتحساب */
+        .structure-switch-bar {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-right: 4px solid #143d2b;
+            border-radius: 10px;
+            padding: 10px 16px;
         }
     </style>
 @endpush
@@ -138,7 +153,7 @@
 @section('content')
     <div class="container-fluid py-4">
 
-        <div class="d-flex align-items-center justify-content-between mb-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
             <div>
                 <h4 class="fw-bold mb-1 text-dark">{{ $isEdit ? 'ویرایش کارکرد دوره، مصارف و صورتحساب‌ها' : 'ثبت کارکرد دوره، مصارف و صورتحساب‌ها' }}</h4>
                 @if($isEdit)
@@ -170,38 +185,31 @@
             <input type="hidden" name="temp_transit_bill_file" id="temp_transit_bill_file">
             <input type="hidden" name="official_energy_data" id="official_energy_data">
             <input type="hidden" name="official_transit_data" id="official_transit_data">
+            <input type="hidden" name="billing_structure_type" id="billing_structure_type" value="{{ $initialBillingStructure }}">
 
             <input type="file" id="ai-energy-file" class="d-none" accept=".pdf,.png,.jpg,.jpeg">
             <input type="file" id="ai-transit-file" class="d-none" accept=".pdf,.png,.jpg,.jpeg">
 
-            {{-- بخش انتخاب ساختار صدور صورتحساب (درون فرم تا به درستی POST شود) --}}
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body p-3">
-                    <label class="form-label fs-13 fw-bold text-dark d-block mb-2">
-                        <i class="ri-git-branch-line me-1 text-primary"></i> ساختار صدور صورتحساب دوره:
+            {{-- ۱. سوییچ فشرده ساختار صدور صورتحساب (پیش‌فرض از جدول مشترک) --}}
+            <div class="structure-switch-bar shadow-sm mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="ri-git-branch-line text-success fs-16"></i>
+                    <span class="fw-bold fs-13 text-dark">ساختار صدور صورتحساب:</span>
+                    <span id="billing-structure-badge" class="badge bg-success-subtle text-success border border-success-subtle fs-11">
+                        {{ $initialBillingStructure === 2 ? 'قبض واحد تجمیعی (تک‌صورتحساب)' : 'دو قبض مجزا (انرژی و ترانزیت)' }}
+                    </span>
+                </div>
+
+                <div class="form-check form-switch d-flex align-items-center gap-2 m-0">
+                    <input class="form-check-input ms-0"
+                           type="checkbox"
+                           role="switch"
+                           id="billing_structure_switch"
+                           {{ $initialBillingStructure === 2 ? 'checked' : '' }}
+                           style="cursor: pointer; width: 2.6em; height: 1.35em;">
+                    <label class="form-check-label fs-12 fw-semibold text-dark me-2" for="billing_structure_switch" style="cursor: pointer;">
+                        قبض واحد تجمیعی (ترانزیت داخل قبض انرژی)
                     </label>
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <div class="form-check p-3 border rounded-3 bg-light-subtle h-100 structure-radio-card" id="card-struct-separate">
-                                <input class="form-check-input ms-0 me-2" type="radio" name="billing_structure_type" id="struct_separate" value="1"
-                                    {{ old('billing_structure_type', $consumption->billing_structure_type ?? 1) == 1 ? 'checked' : '' }}>
-                                <label class="form-check-label fw-bold fs-13 text-dark" for="struct_separate" style="cursor: pointer;">
-                                    دو قبض مجزا (انرژی و ترانزیت تفکیک‌شده)
-                                    <span class="d-block fs-11 text-muted fw-normal mt-1">قبض برق شبکه و فاکتور خدمات ترانزیت به صورت جداگانه صادر شده‌اند.</span>
-                                </label>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="form-check p-3 border rounded-3 bg-light-subtle h-100 structure-radio-card" id="card-struct-unified">
-                                <input class="form-check-input ms-0 me-2" type="radio" name="billing_structure_type" id="struct_unified" value="2"
-                                    {{ old('billing_structure_type', $consumption->billing_structure_type ?? 1) == 2 ? 'checked' : '' }}>
-                                <label class="form-check-label fw-bold fs-13 text-dark" for="struct_unified" style="cursor: pointer;">
-                                    قبض واحد تجمیعی (ترانزیت داخل قبض انرژی)
-                                    <span class="d-block fs-11 text-muted fw-normal mt-1">فقط یک فقره صورتحساب صادر شده و ترانزیت یکی از ردیف‌های هزینه‌ای آن است.</span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -243,16 +251,17 @@
                             </div>
                             <div class="d-flex gap-2">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="btn-manual-energy">
-                                    <i class="ri-edit-line me-1"></i> فعال‌سازی/مشاهده اقلام انرژی
+                                    <i class="ri-edit-line me-1"></i> مشاهده اقلام انرژی
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-warning transit-only-section" id="btn-manual-transit">
-                                    <i class="ri-edit-line me-1"></i> فعال‌سازی/مشاهده اقلام ترانزیت
+                                <button type="button" class="btn btn-sm btn-outline-warning" id="btn-manual-transit">
+                                    <i class="ri-edit-line me-1"></i> مشاهده اقلام ترانزیت
                                 </button>
                             </div>
                         </div>
 
                         <div class="card-body p-4">
                             <div class="row g-4">
+                                {{-- کارت اول: انرژی / انرژی و ترانزیت --}}
                                 <div class="col-lg-6" id="energy-card-wrapper">
                                     <div class="extractor-card extractor-card-energy" id="drop-zone-energy">
                                         <div class="d-flex align-items-start justify-content-between mb-3">
@@ -280,7 +289,8 @@
                                     </div>
                                 </div>
 
-                                <div class="col-lg-6 transit-only-section" id="transit-card-wrapper">
+                                {{-- کارت دوم: ترانزیت (در حالت تک‌قبضه کمرنگ و غیرفعال می‌شود و حذف نمی‌شود) --}}
+                                <div class="col-lg-6" id="transit-card-wrapper">
                                     <div class="extractor-card extractor-card-transit" id="drop-zone-transit">
                                         <div class="d-flex align-items-start justify-content-between mb-3">
                                             <div class="d-flex align-items-center gap-2">
@@ -320,13 +330,15 @@
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label fs-13 fw-semibold">انتخاب مشترک <span class="text-danger">*</span></label>
-                                    <select name="customer_id" id="customer_id" class="form-select select2" required>
+                                    <select name="customer_id" id="customer_id" class="form-select" required>
                                         <option value="">انتخاب مشترک...</option>
                                         @foreach($customers as $customer)
                                             <option value="{{ $customer->id }}"
                                                     data-contract-power="{{ $customer->contracted_demand }}"
                                                     data-billing-structure="{{ $customer->billing_structure_type ?? 1 }}"
-                                                {{ old('customer_id', $consumption->customer_id) == $customer->id ? 'selected' : '' }}>
+                                                    data-bill-identifier="{{ $customer->bill_identifier ?? '' }}"
+                                                    data-customer-name="{{ $customer->name }}"
+                                                {{ (string) $preselectedCustomerId === (string) $customer->id ? 'selected' : '' }}>
                                                 {{ $customer->name }} (شناسه: {{ $customer->bill_identifier ?? 'ندارد' }})
                                             </option>
                                         @endforeach
@@ -335,10 +347,13 @@
 
                                 <div class="col-md-6">
                                     <label class="form-label fs-13 fw-semibold">انتخاب دوره مصرف <span class="text-danger">*</span></label>
-                                    <select name="period_id" id="period_id" class="form-select select2" required>
+                                    <select name="period_id" id="period_id" class="form-select searchable-select" required>
                                         <option value="">انتخاب دوره...</option>
                                         @foreach($activePeriods as $period)
-                                            <option value="{{ $period->id }}" {{ old('period_id', $consumption->period_id) == $period->id ? 'selected' : '' }}>
+                                            <option value="{{ $period->id }}"
+                                                    data-year="{{ $period->year ?? '' }}"
+                                                    data-month="{{ $period->month ?? '' }}"
+                                                {{ (string) old('period_id', $consumption->period_id) === (string) $period->id ? 'selected' : '' }}>
                                                 دوره {{ $period->name ?? ($period->year . '/' . str_pad($period->month, 2, '0', STR_PAD_LEFT)) }}
                                             </option>
                                         @endforeach
@@ -362,9 +377,14 @@
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label fs-12 text-muted" id="label-manual-energy-file">فایل پیوست قبض انرژی:</label>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label fs-12 text-muted mb-0" id="label-manual-energy-file">فایل پیوست قبض انرژی:</label>
+                                        <span class="badge bg-success-subtle text-success fs-10 d-none" id="ai-attached-energy-tag">
+                                            <i class="ri-check-line"></i> بارگذاری‌شده از بخش هوشمند
+                                        </span>
+                                    </div>
                                     <div class="input-group input-group-sm">
-                                        <input type="file" name="manual_energy_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                                        <input type="file" name="manual_energy_file" id="manual_energy_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
                                         @if($energyBill && $energyBill->file_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($energyBill->file_path))
                                             <a href="{{ asset('storage/' . $energyBill->file_path) }}" target="_blank" class="btn btn-outline-success d-inline-flex align-items-center gap-1" title="مشاهده">
                                                 <i class="ri-eye-line"></i> مشاهده
@@ -373,10 +393,15 @@
                                     </div>
                                 </div>
 
-                                <div class="col-md-6 transit-only-section">
-                                    <label class="form-label fs-12 text-muted">فایل پیوست فاکتور ترانزیت:</label>
+                                <div class="col-md-6" id="manual-transit-file-wrapper">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <label class="form-label fs-12 text-muted mb-0">فایل پیوست فاکتور ترانزیت:</label>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis fs-10 d-none" id="ai-attached-transit-tag">
+                                            <i class="ri-check-line"></i> بارگذاری‌شده از بخش هوشمند
+                                        </span>
+                                    </div>
                                     <div class="input-group input-group-sm">
-                                        <input type="file" name="manual_transit_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
+                                        <input type="file" name="manual_transit_file" id="manual_transit_file" class="form-control" accept=".pdf,.png,.jpg,.jpeg">
                                         @if($transitBill && $transitBill->file_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($transitBill->file_path))
                                             <a href="{{ asset('storage/' . $transitBill->file_path) }}" target="_blank" class="btn btn-outline-warning d-inline-flex align-items-center gap-1 text-dark" title="مشاهده">
                                                 <i class="ri-eye-line"></i> مشاهده
@@ -720,13 +745,14 @@
         const purchaseOptions = @json(defined('\App\Models\Purchase::TYPE_TITLE') ? \App\Models\Purchase::TYPE_TITLE : null) || {
             1: 'قرارداد دوجانبه',
                 2: 'خرید از بورس انرژی',
-                3: 'انرژی خریداری شده تحت مالکیت سرمایه‌گذار',
-                4: 'انرژی خریداری شده غیر تحت مالکیت سرمایه‌گذار',
-                5: 'تابلوی برق آزاد',
-                6: 'برق تضمینی',
-                7: 'انرژی خریداری شده از نیروگاه مقیاس کوچک',
-                8: 'طرح قطع‌نشو',
-                9: 'گواهی صرفه‌جویی'
+                3: 'خرید از بورس سبز (تابلوی سبز)',
+                4: 'انرژی خریداری شده تحت مالکیت سرمایه‌گذار',
+                5: 'انرژی خریداری شده غیر تحت مالکیت سرمایه‌گذار',
+                6: 'تابلوی برق آزاد',
+                7: 'برق تضمینی',
+                8: 'انرژی خریداری شده از نیروگاه مقیاس کوچک',
+                9: 'طرح قطع‌نشو',
+                10: 'گواهی صرفه‌جویی'
         };
 
         const officialEnergyFields = [
@@ -741,6 +767,7 @@
             { key: 'reactive_price',     label: 'بهای توان راکتیو' },
             { key: 'unused_deduction',   label: 'بستانکاری بازخرید عدم مصرف' },
             { key: 'current_total',      label: 'صورتحساب دوره جاری' },
+            { key: 'debt',               label: 'بدهکار / بستانکاری قبلی صورتحساب' },
             { key: 'total_payable',      label: 'مبلغ کل قابل پرداخت قبض', highlight: true }
         ];
 
@@ -768,6 +795,7 @@
             { key: 'tax',                label: 'مالیات بر ارزش افزوده تجمیعی (۱۰٪)' },
             { key: 'charge',             label: 'عوارض برق تجمیعی (۱۰٪)' },
             { key: 'current_total',      label: 'صورتحساب دوره جاری' },
+            { key: 'debt',               label: 'بدهکار / بستانکاری قبلی صورتحساب' },
             { key: 'total_payable',      label: 'مبلغ کل قابل پرداخت قبض واحد', highlight: true }
         ];
 
@@ -807,6 +835,173 @@
             return $input;
         }
 
+        @php
+            $customersCatalog = $customers->map(function ($c) {
+                return [
+                    'id'              => (string) $c->id,
+                    'name'            => $c->name,
+                    'bill_identifier' => preg_replace('/\D/', '', (string) ($c->bill_identifier ?? '')),
+                ];
+            })->values();
+
+            $periodsCatalog = $activePeriods->map(function ($p) {
+                $label = $p->name ?? ($p->year . '/' . str_pad($p->month, 2, '0', STR_PAD_LEFT));
+                return [
+                    'id'    => (string) $p->id,
+                    'year'  => (int) ($p->year ?? 0),
+                    'month' => (int) ($p->month ?? 0),
+                    'label' => 'دوره ' . $label,
+                ];
+            })->values();
+        @endphp
+
+        // ذخیره فهرست اولیه مشترکین و دوره‌ها پیش از تغییر DOM توسط Choices.js
+        const initialCustomersCatalog = @json($customersCatalog);
+        const initialPeriodsCatalog = @json($periodsCatalog);
+
+        /**
+         * انتساب قطعی مقدار به دراپ‌داون (سازگار کامل با Choices.js و Select استاندارد)
+         */
+        function setSelectValueSafely(selectId, value, fallbackLabel = null) {
+            if (value === null || value === undefined || value === '') return false;
+            const el = document.getElementById(selectId);
+            if (!el) return false;
+
+            const strVal = String(value);
+
+            if (el.choicesInstance) {
+                // ۱. انتخاب مستقیم از مخزن داخلی Choices.js
+                el.choicesInstance.setChoiceByValue(strVal);
+
+                // ۲. اگر گزینه در لیست اولیه نبود (مثلاً دوره غیرفعال) و عنوان جایگزین داشتیم، اضافه و انتخاب شود
+                if (String(el.value) !== strVal && fallbackLabel) {
+                    el.choicesInstance.setChoices(
+                        [{ value: strVal, label: fallbackLabel, selected: true }],
+                        'value',
+                        'label',
+                        false
+                    );
+                    el.choicesInstance.setChoiceByValue(strVal);
+                }
+            } else {
+                // حالت عادی بدون Choices.js
+                let optionEl = Array.from(el.options).find(opt => String(opt.value) === strVal);
+                if (!optionEl && fallbackLabel) {
+                    optionEl = new Option(fallbackLabel, strVal, true, true);
+                    el.add(optionEl);
+                }
+                if (optionEl) {
+                    el.value = strVal;
+                }
+            }
+
+            if (String(el.value) !== strVal) {
+                return false;
+            }
+
+            // اجرای رویداد change برای اعمال قدرت قراردادی، ساختار قبض، ساعات دوره و بررسی تکراری بودن
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+
+            // افکت بصری تایید انتخاب خودکار روی کادر Choices
+            const wrapper = el.closest('.choices') || el;
+            wrapper.classList.add('ai-glow-active');
+            setTimeout(() => wrapper.classList.remove('ai-glow-active'), 2000);
+
+            return true;
+        }
+
+        /**
+         * تطبیق و انتخاب خودکار مشترک و دوره پس از استخراج هوش مصنوعی
+         */
+        function autoSelectCustomerAndPeriodFromAi(response, rootData, extracted) {
+            if (window.isEditMode) return;
+
+            const persianMonths = {
+                1: 'فروردین', 2: 'اردیبهشت', 3: 'خرداد', 4: 'تیر',
+                5: 'مرداد', 6: 'شهریور', 7: 'مهر', 8: 'آبان',
+                9: 'آذر', 10: 'دی', 11: 'بهمن', 12: 'اسفند'
+            };
+
+            // ۱. شناسایی و انتخاب مشترک
+            let matchedCustomerId = response.customer_id
+                || rootData.customer_id
+                || extracted.customer_id
+                || null;
+
+            const rawBillId = response.bill_identifier
+                || rootData.bill_identifier
+                || extracted.bill_identifier
+                || extracted.bill_id
+                || '';
+            const billId   = faToEn(String(rawBillId)).replace(/\D/g, '');
+            const custName = String(extracted.customer_name || extracted.subscriber_name || '').trim();
+
+            if (!matchedCustomerId && (billId || custName)) {
+                const foundCust = initialCustomersCatalog.find(c => {
+                    if (billId && c.bill_identifier && c.bill_identifier === billId) return true;
+                    if (custName && custName.length >= 3 && c.name && c.name.includes(custName)) return true;
+                    return false;
+                });
+                if (foundCust) {
+                    matchedCustomerId = foundCust.id;
+                }
+            }
+
+            if (matchedCustomerId) {
+                setSelectValueSafely('customer_id', matchedCustomerId);
+            } else if (billId && typeof toastr !== 'undefined') {
+                if (response.access_denied_customer || extracted.access_denied_customer) {
+                    toastr.warning(`مشترک با شناسه قبض ${billId} در زیرمجموعه کاربری شما تعریف نشده است.`);
+                } else {
+                    toastr.info(`مشترکی با شناسه قبض ${billId} یافت نشد؛ لطفاً مشترک را به صورت دستی انتخاب کنید.`);
+                }
+            }
+
+            // ۲. شناسایی و انتخاب دوره صورتحساب
+            let matchedPeriodId = response.period_id
+                || rootData.period_id
+                || extracted.period_id
+                || null;
+
+            const yearNum  = parseInt(faToEn(String(extracted.year || extracted.period_year || '')).replace(/\D/g, ''), 10) || 0;
+            const monthNum = parseInt(faToEn(String(extracted.month || extracted.period_month || '')).replace(/\D/g, ''), 10) || 0;
+
+            if (!matchedPeriodId && yearNum > 0 && monthNum >= 1 && monthNum <= 12) {
+                const foundPeriod = initialPeriodsCatalog.find(p => p.year === yearNum && p.month === monthNum);
+                if (foundPeriod) {
+                    matchedPeriodId = foundPeriod.id;
+                }
+            }
+
+            if (matchedPeriodId) {
+                const fallbackPeriodLabel = (yearNum && monthNum)
+                    ? `دوره ${persianMonths[monthNum] || monthNum} ${yearNum}`
+                    : `دوره شماره ${matchedPeriodId}`;
+
+                setSelectValueSafely('period_id', matchedPeriodId, fallbackPeriodLabel);
+            }
+        }
+
+        /**
+         * قرار دادن خودکار فایل بارگذاری‌شده در بخش هوش مصنوعی داخل فیلد فایل پیوست
+         */
+        function assignFileToManualInput(inputId, badgeId, file) {
+            const inputEl = document.getElementById(inputId);
+            if (!inputEl || !file) return;
+
+            try {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                inputEl.files = dt.files;
+
+                if (badgeId) {
+                    $(`#${badgeId}`).removeClass('d-none');
+                }
+            } catch (err) {
+                console.warn('امکان انتساب خودکار فایل به input وجود نداشت:', err);
+            }
+        }
+
         function syncOfficialDataToJson() {
             let energyData = Object.assign({}, window.officialEnergyPayload || {});
             $('.official-energy-input').each(function() {
@@ -819,7 +1014,7 @@
             window.officialEnergyPayload = energyData;
             ensureHiddenInput('official_energy_data', JSON.stringify(energyData));
 
-            let currentStruct = parseInt($('input[name="billing_structure_type"]:checked').val(), 10);
+            let currentStruct = parseInt($('#billing_structure_type').val(), 10);
             if (currentStruct === 1) {
                 let transitData = Object.assign({}, window.officialTransitPayload || {});
                 $('.official-transit-input').each(function() {
@@ -837,25 +1032,28 @@
         }
 
         function renderOfficialFinancialInputs(fin, isUnified = false) {
-            fin = fin || {};
+            fin = Object.assign({}, fin || {});
+            if (fin.debt === undefined || fin.debt === null) {
+                fin.debt = parseFloat(removeCommas($('[name="debt"]').val())) || 0;
+            }
+
             let fields = isUnified ? officialUnifiedFields : officialEnergyFields;
             let html = '';
 
             fields.forEach(item => {
                 let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : '0';
                 let borderClass = item.highlight ? 'border-success bg-success-subtle fw-bold text-success' : 'border-light-subtle';
-                let unit = item.key === 'transit_rate' ? 'ریال' : 'ریال';
 
                 html += `
-                <div class="col-xl-3 col-md-4 col-sm-6">
-                    <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" inputmode="decimal"
-                               class="form-control number-format official-energy-input font-monospace text-start ${borderClass}"
-                               data-key="${item.key}" value="${val}" dir="ltr">
-                        <span class="input-group-text fs-10 px-1 bg-light text-muted">${unit}</span>
-                    </div>
-                </div>`;
+        <div class="col-xl-3 col-md-4 col-sm-6">
+            <label class="form-label fs-11 text-muted mb-1 d-block text-truncate" title="${item.label}">${item.label}</label>
+            <div class="input-group input-group-sm">
+                <input type="text" inputmode="decimal"
+                       class="form-control number-format official-energy-input font-monospace text-start ${borderClass}"
+                       data-key="${item.key}" value="${val}" dir="ltr">
+                <span class="input-group-text fs-10 px-1 bg-light text-muted">ریال</span>
+            </div>
+        </div>`;
             });
 
             $('#official-energy-items').html(html);
@@ -886,35 +1084,70 @@
             syncOfficialDataToJson();
         }
 
+        /**
+         * مدیریت وضعیت سوییچ ساختار صورتحساب (دو قبض مجزا یا قبض واحد تجمیعی)
+         */
         function handleBillingStructureChange(structureType) {
-            structureType = parseInt(structureType, 10);
+            structureType = parseInt(structureType, 10) === 2 ? 2 : 1;
 
-            $('.structure-radio-card').removeClass('active-struct');
+            $('#billing_structure_type').val(structureType);
+            $('#billing_structure_switch').prop('checked', structureType === 2);
+
             if (structureType === 2) {
-                $('#card-struct-unified').addClass('active-struct');
-                $('.transit-only-section').slideUp(200);
-                $('#energy-card-wrapper').removeClass('col-lg-6').addClass('col-lg-12');
-                $('#energy-card-title').text('صورتحساب واحد تجمیعی');
-                $('#energy-card-subtitle').text('شامل انرژی، ترانزیت، مالیات و عوارض تجمیعی');
-                $('#energy-btn-text').text(window.isEditMode ? 'بارگذاری مجدد و استخراج قبض واحد' : 'بارگذاری و استخراج هوشمند قبض واحد');
-                $('#btn-manual-energy').html('<i class="ri-edit-line me-1"></i> مشاهده اقلام مالی قبض واحد');
-                $('#label-manual-energy-file').text('فایل پیوست قبض واحد تجمیعی:');
-                $('#financial-section-title').text('اقلام رسمی صورتحساب واحد تجمیعی');
+                $('#billing-structure-badge')
+                    .removeClass('bg-success-subtle text-success border-success-subtle')
+                    .addClass('bg-warning-subtle text-warning-emphasis border-warning-subtle')
+                    .text('قبض واحد تجمیعی (تک‌صورتحساب)');
+
+                $('#drop-zone-transit').addClass('extractor-disabled');
+                $('#btn-trigger-transit').prop('disabled', true);
+                $('#transit-status-text').text('غیرفعال (تجمیعی در قبض واحد)');
+                $('#btn-manual-transit').prop('disabled', true).addClass('opacity-50');
+                $('#manual-transit-file-wrapper').addClass('opacity-50');
+                $('#manual_transit_file').prop('disabled', true);
+
+                $('#energy-card-title').text('صورتحساب واحد انرژی و ترانزیت');
+                $('#energy-card-subtitle').text('قبض واحد شرکت توزیع / برق منطقه‌ای');
+                $('#energy-btn-text').text(
+                    window.isEditMode
+                        ? 'بارگذاری مجدد و استخراج قبض انرژی و ترانزیت'
+                        : 'بارگذاری و استخراج هوشمند قبض انرژی و ترانزیت'
+                );
+                $('#btn-manual-energy').html('<i class="ri-edit-line me-1"></i> مشاهده اقلام قبض واحد');
+                $('#label-manual-energy-file').text('فایل پیوست قبض انرژی و ترانزیت:');
+                $('#financial-section-title').text('اقلام رسمی صورتحساب واحد (انرژی و ترانزیت)');
                 $('#financial-section-subtitle').text('شامل اقلام انرژی، ترانزیت و مالیات تجمیعی');
 
+                $('.transit-only-section').slideUp(180);
                 renderOfficialFinancialInputs(window.officialEnergyPayload, true);
             } else {
-                $('#card-struct-separate').addClass('active-struct');
-                $('.transit-only-section').slideDown(200);
-                $('#energy-card-wrapper').removeClass('col-lg-12').addClass('col-lg-6');
+                $('#billing-structure-badge')
+                    .removeClass('bg-warning-subtle text-warning-emphasis border-warning-subtle')
+                    .addClass('bg-success-subtle text-success border-success-subtle')
+                    .text('دو قبض مجزا (انرژی و ترانزیت)');
+
+                $('#drop-zone-transit').removeClass('extractor-disabled');
+                $('#btn-trigger-transit').prop('disabled', false);
+                if (!$('#transit-dot').hasClass('success')) {
+                    $('#transit-status-text').text('آماده بارگذاری');
+                }
+                $('#btn-manual-transit').prop('disabled', false).removeClass('opacity-50');
+                $('#manual-transit-file-wrapper').removeClass('opacity-50');
+                $('#manual_transit_file').prop('disabled', false);
+
                 $('#energy-card-title').text('صورتحساب رسمی انرژی');
                 $('#energy-card-subtitle').text('قبض شرکت توزیع / برق منطقه‌ای');
-                $('#energy-btn-text').text(window.isEditMode ? 'بارگذاری مجدد و استخراج قبض انرژی' : 'بارگذاری و استخراج هوشمند قبض انرژی');
+                $('#energy-btn-text').text(
+                    window.isEditMode
+                        ? 'بارگذاری مجدد و استخراج قبض انرژی'
+                        : 'بارگذاری و استخراج هوشمند قبض انرژی'
+                );
                 $('#btn-manual-energy').html('<i class="ri-edit-line me-1"></i> مشاهده اقلام انرژی');
                 $('#label-manual-energy-file').text('فایل پیوست قبض انرژی:');
                 $('#financial-section-title').text('اقلام رسمی صورتحساب انرژی شبکه');
                 $('#financial-section-subtitle').text('ذخیره تفکیک‌شده در جدول official_bill_items');
 
+                $('.transit-only-section').slideDown(180);
                 renderOfficialFinancialInputs(window.officialEnergyPayload, false);
                 renderOfficialTransitInputs(window.officialTransitPayload);
             }
@@ -922,7 +1155,7 @@
 
         const $purchaseContainer = $('#purchase-container');
 
-        function buildPurchaseRow(index, existingDocPath = null, existingDesc = null) {
+        function buildPurchaseRow(index, existingDocPath = null, existingDesc = null, includeFriday = true) {
             let optHtml = '<option value="">انتخاب نوع قرارداد...</option>';
             Object.keys(purchaseOptions).forEach(k => {
                 optHtml += `<option value="${k}">${purchaseOptions[k]}</option>`;
@@ -949,11 +1182,24 @@
                 `;
             }
 
+            const switchId = `include_friday_switch_${index}_${Math.floor(Math.random() * 10000)}`;
+
             return `
             <div class="purchase-item shadow-sm mb-3 p-3 bg-white border rounded" data-index="${index}">
-                <div class="row g-2 align-items-center mb-2">
+                <div class="row g-2 align-items-end mb-2">
                     <div class="col-xl-3 col-md-4">
-                        <label class="form-label fs-12 mb-1 fw-bold text-primary">میزان خرید پایه (kW)</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fs-12 mb-0 fw-bold text-primary">میزان خرید پایه (kW)</label>
+                            <div class="form-check form-switch m-0 d-inline-flex align-items-center gap-1 friday-container">
+                                <input class="form-check-input include-friday-switch ms-0"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="${switchId}"
+                                       ${includeFriday ? 'checked' : ''}
+                                       style="cursor: pointer; width: 2.1em; height: 1.1em;">
+                                <label class="form-check-label fs-11 text-muted me-1" for="${switchId}" style="cursor: pointer;">لحاظ جمعه</label>
+                            </div>
+                        </div>
                         <input type="text" inputmode="decimal" class="form-control border-primary number-format purchase-power-kw" placeholder="مثال: 500" dir="ltr">
                     </div>
                     <div class="col-xl-4 col-md-4">
@@ -1014,6 +1260,20 @@
             </div>`;
         }
 
+        function recalculatePurchaseRowFromKw($row) {
+            let kw = parseFloat(removeCommas($row.find('.purchase-power-kw').val())) || 0;
+            let includeFriday = $row.find('.include-friday-switch').is(':checked') && currentPeriodFlags.has_friday == 1;
+
+            $row.find('[data-field="mid_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.mid || 0))));
+            $row.find('[data-field="peak_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.peak || 0))));
+            $row.find('[data-field="low_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.low || 0))));
+            $row.find('[data-field="friday_usage"]').val(
+                includeFriday ? addCommas(Math.round(kw * (currentPeriodHours.friday || 0))) : '0'
+            );
+
+            updateEnergyBalance();
+        }
+
         function reindexPurchases() {
             $purchaseContainer.find('.purchase-item').each(function (newIdx) {
                 $(this).attr('data-index', newIdx);
@@ -1034,7 +1294,9 @@
                 let low    = parseFloat(removeCommas(p.low_usage)) || 0;
                 let friday = parseFloat(removeCommas(p.friday_usage)) || 0;
 
-                $purchaseContainer.append(buildPurchaseRow(idx, p.document_path || null, p.description || null));
+                let hasFridayUsage = !(mid > 0 && friday === 0);
+
+                $purchaseContainer.append(buildPurchaseRow(idx, p.document_path || null, p.description || null, hasFridayUsage));
                 let $row = $purchaseContainer.find(`.purchase-item[data-index="${idx}"]`);
 
                 $row.find('[data-field="mid_usage"]').val(addCommas(mid));
@@ -1055,6 +1317,18 @@
             });
             reindexPurchases();
             updateEnergyBalance();
+        }
+
+        function syncPurchasesBaseKwFromHours() {
+            if (!(currentPeriodHours.mid > 0)) return;
+            $purchaseContainer.find('.purchase-item').each(function () {
+                const $kwInput = $(this).find('.purchase-power-kw');
+                const midVal   = parseFloat(removeCommas($(this).find('[data-field="mid_usage"]').val())) || 0;
+                if ((!removeCommas($kwInput.val()) || removeCommas($kwInput.val()) === '0') && midVal > 0) {
+                    const kw = Math.round((midVal / currentPeriodHours.mid) * 100) / 100;
+                    $kwInput.val(addCommas(kw));
+                }
+            });
         }
 
         function calculateTotalActiveEnergy() {
@@ -1260,8 +1534,7 @@
                 }).then(() => {
                     let first = errors[0].field;
                     first.addClass('is-invalid');
-                    if (first.hasClass('select2-hidden-accessible')) first.select2('open');
-                    else first.focus();
+                    first.focus();
                 });
             }
         }
@@ -1303,11 +1576,12 @@
                             }
 
                             if (currentPeriodFlags.has_friday == 0) {
-                                $('.friday-container').slideUp().find('input').prop('required', false).val(0);
+                                $('.friday-container').slideUp().find('input[type="text"]').prop('required', false).val(0);
                             } else {
-                                $('.friday-container').slideDown().find('input').prop('required', true);
+                                $('.friday-container').slideDown().find('input[type="text"]').prop('required', true);
                             }
 
+                            syncPurchasesBaseKwFromHours();
                             calculateTotalActiveEnergy();
                             updateEnergyBalance();
                             if (typeof callback === 'function') callback();
@@ -1358,9 +1632,17 @@
         async function uploadBillFile(file, type) {
             if (!file) return;
 
-            let currentStruct = parseInt($('input[name="billing_structure_type"]:checked').val(), 10);
+            let currentStruct = parseInt($('#billing_structure_type').val(), 10);
+            if (type === 'transit' && currentStruct === 2) return;
+
             let effectiveType = (type === 'energy' && currentStruct === 2) ? 'unified' : type;
             let isEnergyOrUnified = (effectiveType === 'energy' || effectiveType === 'unified');
+
+            if (isEnergyOrUnified) {
+                assignFileToManualInput('manual_energy_file', 'ai-attached-energy-tag', file);
+            } else {
+                assignFileToManualInput('manual_transit_file', 'ai-attached-transit-tag', file);
+            }
 
             let $btnText     = isEnergyOrUnified ? $('#energy-btn-text') : $('#transit-btn-text');
             let $btn         = isEnergyOrUnified ? $('#btn-trigger-energy') : $('#btn-trigger-transit');
@@ -1411,27 +1693,31 @@
                         let rootData  = response.data || {};
                         let extracted = rootData.data ? rootData.data : rootData;
 
-                        // در صورتی که هوش مصنوعی ساختار قبض را تشخیص داده باشد
-                        if (extracted.billing_structure_type) {
-                            $(`input[name="billing_structure_type"][value="${extracted.billing_structure_type}"]`)
-                                .prop('checked', true)
-                                .trigger('change');
-                        }
+                        // تطبیق و انتخاب خودکار مشترک و دوره
+                        autoSelectCustomerAndPeriodFromAi(response, rootData, extracted);
 
-                        if (!window.isEditMode) {
-                            if (response.customer_id && !$('#customer_id').val()) $('#customer_id').val(String(response.customer_id)).trigger('change');
-                            if (response.period_id && !$('#period_id').val())   $('#period_id').val(String(response.period_id)).trigger('change');
+                        if (extracted.billing_structure_type) {
+                            handleBillingStructureChange(extracted.billing_structure_type);
+                            currentStruct = parseInt($('#billing_structure_type').val(), 10);
                         }
 
                         if (isEnergyOrUnified) {
                             ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
                             let fin = Object.assign({}, extracted.official_financials || {}, extracted);
+
+                            // نرمال‌سازی و ثبت بدهکار / بستانکاری قبلی صورتحساب انرژی
+                            let rawDebt   = fin.debt ?? extracted.debt ?? extracted.previous_debt ?? extracted.energy_debt ?? 0;
+                            let cleanDebt = parseFloat(removeCommas(rawDebt)) || 0;
+                            fin.debt      = cleanDebt;
+
+                            let rawEnergyAdj   = fin.adjustment ?? extracted.adjustment ?? 0;
+                            let cleanEnergyAdj = parseFloat(removeCommas(rawEnergyAdj)) || 0;
+                            fin.adjustment     = cleanEnergyAdj;
+
                             window.officialEnergyPayload = fin;
                             ensureHiddenInput('official_energy_data', JSON.stringify(fin));
 
-                            checkAbuseOfPowerVisibility();
-                            renderOfficialFinancialInputs(fin, currentStruct === 2);
-
+                            // پر کردن ارقام کنتور، توان، بدهکار و تعدیلات در مرحله ۲
                             $('[name="all_mid_use"]').val(addCommas(extracted.all_mid_use ?? 0));
                             $('[name="all_pik_use"]').val(addCommas(extracted.all_pik_use ?? extracted.all_peak_use ?? 0));
                             $('[name="all_low_use"]').val(addCommas(extracted.all_low_use ?? 0));
@@ -1440,13 +1726,17 @@
 
                             if (extracted.use_power)      $('[name="use_power"]').val(addCommas(extracted.use_power));
                             if (extracted.contract_power) $('#contract_power').val(addCommas(extracted.contract_power));
-                            $('[name="debt"]').val(addCommas(extracted.debt ?? 0));
-                            $('[name="adjustment"]').val(addCommas(extracted.adjustment ?? 0));
+                            $('[name="debt"]').val(addCommas(cleanDebt));
+                            $('[name="adjustment"]').val(addCommas(cleanEnergyAdj));
 
                             if (extracted.adjustment_type !== undefined && extracted.adjustment_type !== null) {
                                 let isChecked = (String(extracted.adjustment_type) === '1' || extracted.adjustment_type === true);
                                 $('#adjustment_type').prop('checked', isChecked);
                             }
+
+                            // بررسی هشدار تجاوز از قدرت و رندر اقلام رسمی مرحله ۳ پس از به‌روزرسانی مقادیر
+                            checkAbuseOfPowerVisibility();
+                            renderOfficialFinancialInputs(fin, currentStruct === 2);
 
                             let rawPurchases = extracted.purchases || rootData.purchases || response.purchases || extracted.contracts || [];
                             if (rawPurchases && typeof rawPurchases === 'object' && !Array.isArray(rawPurchases)) {
@@ -1463,8 +1753,8 @@
                             if (typeof Swal !== 'undefined') {
                                 Swal.fire({
                                     icon: 'success',
-                                    title: currentStruct === 2 ? 'استخراج هوشمند صورتحساب واحد انجام شد' : 'استخراج هوشمند صورتحساب انرژی انجام شد',
-                                    text: 'ارقام کنتور، اقلام مالی و ردیف‌های خرید استخراج و در فرم به‌روزرسانی شدند.',
+                                    title: currentStruct === 2 ? 'استخراج هوشمند صورتحساب انرژی و ترانزیت انجام شد' : 'استخراج هوشمند صورتحساب انرژی انجام شد',
+                                    text: 'ارقام کنتور، بدهکار قبلی، اقلام مالی و ردیف‌های خرید استخراج و در فرم به‌روزرسانی شدند.',
                                     confirmButtonText: 'تایید',
                                     confirmButtonColor: '#143d2b'
                                 });
@@ -1534,12 +1824,18 @@
         }
 
         $(document).ready(function () {
-            if ($.fn.select2) {
-                $('.select2').select2({ placeholder: "انتخاب کنید...", width: '100%', dir: "rtl" });
+            let initialStruct = $('#billing_structure_type').val() || 1;
+            const initialSelectedCustomer = $('#customer_id').find('option:selected');
+            if (!window.isEditMode && initialSelectedCustomer.val()) {
+                const customerDefaultStruct = initialSelectedCustomer.data('billing-structure');
+                if (customerDefaultStruct) {
+                    initialStruct = customerDefaultStruct;
+                }
+                const contractPower = initialSelectedCustomer.data('contract-power');
+                if (contractPower !== undefined && (!removeCommas($('#contract_power').val()) || removeCommas($('#contract_power').val()) === '0')) {
+                    $('#contract_power').val(addCommas(contractPower));
+                }
             }
-
-            // خواندن اولیه ساختار صورتحساب
-            let initialStruct = $('input[name="billing_structure_type"]:checked').val() || 1;
             handleBillingStructureChange(initialStruct);
 
             populatePurchases(existingPurchasesData);
@@ -1549,49 +1845,33 @@
                 updateEnergyBalance();
             });
 
-            // شنود تغییر ساختار قبض (دوقبضه یا تک‌قبضه)
-            $('input[name="billing_structure_type"]').on('change', function() {
-                handleBillingStructureChange($(this).val());
+            $('#billing_structure_switch').on('change', function() {
+                handleBillingStructureChange(this.checked ? 2 : 1);
             });
 
-            // شنود تغییر مشترک
-            $('#customer_id').on('change select2:select', function() {
+            $('#customer_id').on('change', function() {
                 const selected = $(this).find('option:selected');
                 if (selected.val()) {
                     const contractPower = selected.data('contract-power');
-                    if (contractPower !== undefined) $('#contract_power').val(addCommas(contractPower));
+                    if (contractPower !== undefined) {
+                        $('#contract_power').val(addCommas(contractPower));
+                    }
 
-                    // تنظیم خودکار ساختار صورتحساب از اطلاعات پایه مشترک (در حالت ایجاد جدید)
                     if (!window.isEditMode) {
                         const defaultStruct = selected.data('billing-structure') || 1;
-                        $(`input[name="billing_structure_type"][value="${defaultStruct}"]`)
-                            .prop('checked', true)
-                            .trigger('change');
+                        handleBillingStructureChange(defaultStruct);
                     }
                 }
                 fetchDynamicData();
                 checkConsumptionDuplicate();
             });
 
-            // شنود تغییر دوره مصرف
-            $('#period_id').on('change select2:select', function() {
+            $('#period_id').on('change', function() {
                 fetchDynamicData();
                 checkConsumptionDuplicate();
             });
 
             setTimeout(checkConsumptionDuplicate, 300);
-
-            // ممانعت از رفتن به مرحله ۲ هنگام تکراری بودن
-            $(document).on('click', '.btn-next-step', function (e) {
-                let nextStep = parseInt($(this).data('next'), 10);
-                let currentStep = nextStep - 1;
-
-                if (currentStep === 1 && window.isDuplicateConsumption) {
-                    e.preventDefault();
-                    checkConsumptionDuplicate();
-                    return false;
-                }
-            });
 
             $('#ai-energy-file, #ai-transit-file').on('click', function(e) { e.stopPropagation(); });
             $(document).on('click', '#drop-zone-energy, #btn-trigger-energy', function(e) {
@@ -1600,7 +1880,31 @@
             });
             $(document).on('click', '#drop-zone-transit, #btn-trigger-transit', function(e) {
                 e.preventDefault(); e.stopPropagation();
+                if ($('#drop-zone-transit').hasClass('extractor-disabled')) return;
                 document.getElementById('ai-transit-file').click();
+            });
+
+            ['energy', 'transit'].forEach(type => {
+                const zone = document.getElementById(`drop-zone-${type}`);
+                if (!zone) return;
+
+                zone.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    if (!this.classList.contains('extractor-disabled')) {
+                        this.classList.add('drag-over');
+                    }
+                });
+                zone.addEventListener('dragleave', function() {
+                    this.classList.remove('drag-over');
+                });
+                zone.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.classList.remove('drag-over');
+                    if (this.classList.contains('extractor-disabled')) return;
+                    if (e.dataTransfer?.files?.[0]) {
+                        uploadBillFile(e.dataTransfer.files[0], type);
+                    }
+                });
             });
 
             $('#ai-energy-file').on('change', function() {
@@ -1621,6 +1925,12 @@
                 e.preventDefault();
                 let nextStep = parseInt($(this).data('next'), 10);
                 let currentStep = nextStep - 1;
+
+                if (currentStep === 1 && window.isDuplicateConsumption) {
+                    checkConsumptionDuplicate();
+                    return false;
+                }
+
                 let errors = validateStep(currentStep);
                 if (errors.length > 0) {
                     showStepErrors(errors, currentStep);
@@ -1655,26 +1965,26 @@
                 updateEnergyBalance();
             });
 
-            $(document).on('input', '.kwh-input, .purchase-power-kw', function() {
+            $(document).on('input', '.kwh-input', function() {
                 updateEnergyBalance();
             });
 
             $(document).on('input', '.purchase-power-kw', function() {
-                let $row = $(this).closest('.purchase-item');
-                let kw = parseFloat(removeCommas($(this).val())) || 0;
-                $row.find('[data-field="mid_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.mid || 0))));
-                $row.find('[data-field="peak_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.peak || 0))));
-                $row.find('[data-field="low_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.low || 0))));
-                $row.find('[data-field="friday_usage"]').val(addCommas(Math.round(kw * (currentPeriodHours.friday || 0))));
-                updateEnergyBalance();
+                recalculatePurchaseRowFromKw($(this).closest('.purchase-item'));
+            });
+
+            $(document).on('change', '.include-friday-switch', function() {
+                recalculatePurchaseRowFromKw($(this).closest('.purchase-item'));
             });
 
             $('#btn-manual-energy').on('click', function() { switchToStep(3); });
-            $('#btn-manual-transit').on('click', function() { switchToStep(3); });
+            $('#btn-manual-transit').on('click', function() {
+                if (!$(this).prop('disabled')) switchToStep(3);
+            });
 
             $('#add-purchase').on('click', function () {
                 const nextIdx = $purchaseContainer.find('.purchase-item').length;
-                $purchaseContainer.append(buildPurchaseRow(nextIdx));
+                $purchaseContainer.append(buildPurchaseRow(nextIdx, null, null, true));
                 if (currentPeriodFlags.has_peak == 0) $purchaseContainer.find('.purchase-item:last .purchase-peak-container').hide();
                 if (currentPeriodFlags.has_friday == 0) $purchaseContainer.find('.purchase-item:last .friday-container').hide();
                 updateEnergyBalance();
@@ -1707,8 +2017,7 @@
                             switchToStep(first.step);
                             setTimeout(() => {
                                 first.field.addClass('is-invalid');
-                                if (first.field.hasClass('select2-hidden-accessible')) first.field.select2('open');
-                                else first.field.focus();
+                                first.field.focus();
                             }, 250);
                         });
                     }
@@ -1768,11 +2077,11 @@
                                 icon: 'warning',
                                 title: '<span style="font-size: 15px; font-weight: 700; color: #842029;">اطلاعات مصرف تکراری است</span>',
                                 html: `
-                            <div class="fs-12 text-start" style="direction: rtl; line-height: 1.8;">
-                                برای این مشترک در دوره انتخابی قبلاً اطلاعات مصرف و صورتحساب ثبت گردیده است.
-                                جهت جلوگیری از دوباره‌کاری به صفحه ویرایش هدایت شوید یا دوره دیگری را انتخاب فرمایید.
-                            </div>
-                        `,
+                                    <div class="fs-12 text-start" style="direction: rtl; line-height: 1.8;">
+                                        برای این مشترک در دوره انتخابی قبلاً اطلاعات مصرف و صورتحساب ثبت گردیده است.
+                                        جهت جلوگیری از دوباره‌کاری به صفحه ویرایش هدایت شوید یا دوره دیگری را انتخاب فرمایید.
+                                    </div>
+                                `,
                                 confirmButtonText: 'هدایت به رکورد موجود',
                                 confirmButtonColor: '#143d2b',
                                 showCancelButton: true,
