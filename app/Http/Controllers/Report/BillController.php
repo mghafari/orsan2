@@ -6,8 +6,10 @@ use App\Exports\BillReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Period;
+use App\Models\TermSetting;
 use App\Services\Bill\BillReportAssembler;
 use App\Services\Bill\CustomerBillService;
+use App\Services\PeriodRateService;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use RuntimeException;
@@ -22,7 +24,7 @@ class BillController extends Controller
     /**
      * ۱. نمایش صورتحساب تفصیلی مشترک در محیط وب (همراه با تحلیل مدیریتی هوشمند)
      */
-    public function bill(Request $request)
+    public function bill(Request $request, PeriodRateService $rateService)
     {
         $rows      = $this->reportAssembler->timeBandRows();
         $customers = Customer::orderBy('name')->get();
@@ -63,20 +65,47 @@ class BillController extends Controller
             ]);
         }
 
-        return view('report.bill', array_merge($reportData, [
-            'customers' => $customers,
-            'periods'   => $periods,
-        ]));
+        return view('report.bill', $reportData + compact('customers', 'periods') + $this->periodRateData($reportData, $rateService));
+    }
+
+    private function periodRateData(array $reportData, PeriodRateService $rateService): array
+    {
+        $period = $reportData['period'];
+        $customer = $reportData['customer'];
+        $previousPeriod = Period::where('year', '<', $period->year)
+            ->orWhere(fn ($query) => $query->where('year', $period->year)->where('month', '<', $period->month))
+            ->orderByDesc('year')->orderByDesc('month')->first();
+        $previousRates = $previousPeriod
+            ? ($rateService->getRatesForCustomer($customer, $previousPeriod)['rates'] ?? [])
+            : [];
+        $rateChanges = [];
+        foreach ($reportData['rate']->rate as $key => $value) {
+            $previous = $previousRates[$key] ?? null;
+            if ($previous !== null) {
+                $difference = round($value - $previous, 4);
+                $rateChanges[$key] = [
+                    'amount' => $difference,
+                    'percent' => $previous != 0 ? round($difference / $previous * 100, 2) : null,
+                ];
+            }
+        }
+
+        return [
+            'rateChanges' => $rateChanges,
+            'rateLabels' => TermSetting::whereIn('key_name', array_keys($reportData['rate']->rate))
+                ->orderBy('id')
+                ->pluck('name', 'key_name'),
+        ];
     }
 
     /**
      * ۲. خروجی قابل چاپ / PDF (قالب A4 همراه با تحلیل مدیریتی)
      */
-    public function billPdf(Request $request)
+    public function billPdf(Request $request, PeriodRateService $rateService)
     {
         $reportData = $this->resolveStrictReportData($request);
 
-        return view('report.pdf.bill', $reportData);
+        return view('report.pdf.bill', $reportData + $this->periodRateData($reportData, $rateService));
     }
 
     /**

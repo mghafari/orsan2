@@ -13,11 +13,28 @@
     }
 
     #sidebar .main-sidebar-header {
+        container-type: inline-size;
+        container-name: sidebar-brand;
         background: #0b1612 !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+    }
+
+    #sidebar .sidebar-brand-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .55rem;
+        direction: rtl;
+        color: #f5faf6;
+        text-decoration: none;
+    }
+    #sidebar .sidebar-brand-mark { width: 25px; height: 43px; color: #6ee7ab; }
+    #sidebar .sidebar-brand-name { font-size: 31px; font-weight: 800; line-height: 1.4; }
+    @container sidebar-brand (max-width: 7rem) {
+        #sidebar .sidebar-brand-name { display: none; }
     }
 
     #sidebar .slide__category {
@@ -139,13 +156,12 @@
 
     <!-- Start::main-sidebar-header -->
     <div class="main-sidebar-header">
-        <a href="{{ url('/') }}" class="header-logo">
-            <img src="{{ asset('assets/images/brand-logos/desktop-logo.png') }}" alt="logo" class="desktop-logo">
-            <img src="{{ asset('assets/images/brand-logos/toggle-dark.png') }}" alt="logo" class="toggle-dark">
-            <img src="{{ asset('assets/images/brand-logos/desktop-dark.png') }}" alt="logo" class="desktop-dark">
-            <img src="{{ asset('assets/images/brand-logos/toggle-logo.png') }}" alt="logo" class="toggle-logo">
-            <img src="{{ asset('assets/images/brand-logos/toggle-white.png') }}" alt="logo" class="toggle-white">
-            <img src="{{ asset('assets/images/brand-logos/desktop-white.png') }}" alt="logo" class="desktop-white">
+        <a href="{{ url('/') }}" class="sidebar-brand-link" aria-label="اُرسان، صفحهٔ اصلی">
+            <svg class="sidebar-brand-mark" viewBox="0 0 32 58" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M14 1C8 14 2 29 3 40c.4 6 3 11 8 15-4-6-6-12-5-19 1-9 5-17 9-23 7 11 12 24 10 34 5-13 0-29-11-46Z"/>
+                <path d="M18 3c10 18 18 40 5 53" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            <span class="sidebar-brand-name">اُرسان</span>
         </a>
     </div>
     <!-- End::main-sidebar-header -->
@@ -221,11 +237,25 @@
 
                     <!-- مشاور بهینه‌سازی خرید برق -->
                     @can('procurement.access')
-                        <li class="slide">
-                            <a href="{{ route('procurement.index') }}" class="side-menu__item {{ request()->routeIs('procurement.*') ? 'active' : '' }}">
+                        @php($procurementOpen = request()->routeIs('procurement.*'))
+                        <li class="slide has-sub {{ $procurementOpen ? 'open active' : '' }}">
+                            <a href="javascript:void(0);" class="side-menu__item {{ $procurementOpen ? 'active' : '' }}">
                                 <i class="ri-scales-3-line side-menu__icon fs-18"></i>
                                 <span class="side-menu__label">مشاور خرید برق</span>
+                                <i class="ri-arrow-left-s-line side-menu__angle"></i>
                             </a>
+                            <ul class="slide-menu child1 {{ $procurementOpen ? 'active' : '' }}">
+                                <li class="slide">
+                                    <a href="{{ route('procurement.index') }}" class="side-menu__item {{ request()->routeIs('procurement.index', 'procurement.result', 'procurement.optimize') ? 'active' : '' }}">
+                                        مشاوره بر اساس نوع خرید
+                                    </a>
+                                </li>
+                                <li class="slide">
+                                    <a href="{{ route('procurement.compare') }}" class="side-menu__item {{ request()->routeIs('procurement.compare*') ? 'active' : '' }}">
+                                        مقایسهٔ سناریوهای خرید
+                                    </a>
+                                </li>
+                            </ul>
                         </li>
                     @endcan
 

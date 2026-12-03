@@ -73,6 +73,24 @@
                         @csrf
                         <input type="hidden" name="group_id" value="{{ $selectedGroupId }}">
 
+                        @if($currentGroup)
+                            <div class="mb-4 d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" id="copy-previous-rates" class="btn btn-outline-success btn-wave"
+                                        @disabled($previousTerms === [])>
+                                    <i class="ri-file-copy-line align-middle me-1" aria-hidden="true"></i> کپی از دوره قبلی
+                                </button>
+                                <span id="copy-previous-rates-status" class="text-muted fs-13" role="status">
+                                    @if(!$previousPeriod)
+                                        دوره قبلی ثبت نشده است.
+                                    @elseif($previousTerms === [])
+                                        برای این گروه در {{ $previousPeriod->month_name }} {{ $previousPeriod->year }} نرخ قابل کپی ثبت نشده است.
+                                    @else
+                                        دوره مبدأ {{ $previousPeriod->month_name }} {{ $previousPeriod->year }}
+                                    @endif
+                                </span>
+                            </div>
+                        @endif
+
                         <div class="row g-4">
                             @foreach($termSettings as $setting)
                                 <div class="col-xl-3 col-lg-4 col-md-6">
@@ -86,6 +104,9 @@
                                                name="terms[{{ $setting->id }}]"
                                                class="form-control form-control-sm input-rate"
                                                value="{{ old('terms.'.$setting->id, $existingTerms[$setting->id] ?? '') }}"
+                                               @if(array_key_exists($setting->id, $previousTerms))
+                                                   data-previous-rate="{{ $previousTerms[$setting->id] }}"
+                                               @endif
                                                placeholder="مقدار را وارد کنید..." dir="ltr">
                                     </div>
                                 </div>
@@ -103,3 +124,18 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        const copyPreviousRatesButton = document.getElementById('copy-previous-rates');
+
+        copyPreviousRatesButton?.addEventListener('click', () => {
+            for (const input of copyPreviousRatesButton.form.querySelectorAll('[data-previous-rate]')) {
+                input.value = input.dataset.previousRate;
+            }
+
+            document.getElementById('copy-previous-rates-status').textContent =
+                'نرخ‌ها در فرم کپی شدند. برای ثبت، تغییرات گروه را ذخیره کنید.';
+        });
+    </script>
+@endpush

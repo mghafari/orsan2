@@ -505,6 +505,7 @@
                 <i class="ri-arrow-right-line align-middle me-1"></i> بازگشت به شبیه‌ساز تک‌سناریو
             </a>
             @if(isset($comparison))
+                <a href="{{ route('procurement.compare') }}" class="btn btn-sm btn-outline-secondary fw-bold px-3">پاک کردن تغییرات</a>
                 <button class="btn btn-sm btn-outline-success fw-bold px-3" type="button" onclick="openCompareA4Preview()">
                     <i class="ri-file-search-line align-middle me-1"></i> پیش‌نمایش A4
                 </button>
@@ -517,6 +518,8 @@
             @endif
         </div>
     </div>
+
+    @include('procurement.partials.advisory-notice')
 
     @if ($errors->any())
         <div class="alert alert-danger py-2 fs-12">
@@ -1286,6 +1289,8 @@
                             <div class="a4-page-counter"></div>
                         </div>
                     </div>
+
+                    @include('procurement.partials.advisory-notice', ['forPrint' => true])
 
                     <div class="a4-meta-box">
                         <div><strong>نام مشترک:</strong> {{ $customer->name }}</div>

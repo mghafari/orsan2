@@ -259,7 +259,6 @@
             font-size: 12px;
             font-weight: 900;
             color: #0f172a;
-            direction: ltr;
             display: inline-block;
             font-variant-numeric: tabular-nums;
         }
@@ -359,7 +358,6 @@
         .num-cell {
             font-weight: 700;
             font-size: 9px;
-            direction: ltr;
             display: inline-block;
             font-variant-numeric: tabular-nums;
         }
@@ -473,38 +471,40 @@
             text-align: justify;
         }
 
-        .signatures-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
-            margin-top: 12px;
-        }
-        .sign-box {
-            border: 1px dashed #94a3b8;
-            border-radius: 6px;
-            padding: 6px 8px 28px 8px;
-            text-align: center;
-            font-size: 8.5px;
-            color: #64748b;
-        }
-        .sign-box strong {
-            display: block;
-            color: #0f172a;
-            font-size: 9.5px;
-            margin-bottom: 2px;
-        }
-
         /* فوتر پایین هر برگه */
         .page-footer {
             border-top: 1px solid var(--border-color);
             padding-top: 4px;
-            margin-top: 4px;
+            margin-top: 8px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             font-size: 8px;
             color: #64748b;
         }
+
+        /* استایل صفحه نرخ‌های دوره */
+        #page-period-rates .period-rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        #page-period-rates .card { break-inside: avoid; }
+        #page-period-rates .card + .card { margin-top: 10px; }
+        #page-period-rates .avatar { display: none; }
+        #page-period-rates .rate-summary { margin-bottom: 12px; }
+        #page-period-rates .rate-summary small { display: none; }
+        #page-period-rates .rate-summary .badge { display: block; font-size: 10px; margin: 4px 0; }
+        #page-period-rates .rate-band-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        #page-period-rates .rate-kpi-card { padding: 6px 8px; border: 1px solid #d9e2dd; border-radius: 4px; font-size: 11px; }
+        #page-period-rates .rate-kpi-card .align-items-baseline { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+        #page-period-rates .rate-kpi-card bdi { font-size: 14px; font-weight: bold; }
+        #page-period-rates .rate-kpi-card .fs-11 { font-size: 9px; color: #475569; }
+        #page-period-rates .rate-kpi-card .progress { background: #e3ebe5; margin-top: 4px; border-radius: 3px; overflow: hidden; }
+        #page-period-rates .rate-kpi-card .progress-bar { height: 100%; background: var(--orsan-green); }
+        #page-period-rates h3 { margin: 0; padding: 5px 8px; color: white; background: var(--orsan-green); font-size: 11px; }
+        #page-period-rates table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10px; }
+        #page-period-rates th, #page-period-rates td { padding: 4px; border: 1px solid #d9e2dd; text-align: center; }
+        #page-period-rates th:first-child { width: 43%; text-align: start; }
+        #page-period-rates thead { background: #edf3ef; }
+        #page-period-rates .text-success { color: #17623b; }
+        #page-period-rates .text-danger { color: #ac2525; }
 
         /* تنظیمات دقیق پرینت A4 عمودی */
         @page {
@@ -524,13 +524,13 @@
             }
             .a4-page {
                 margin: 0 !important;
-                padding: 8mm 10mm !important;
+                padding: 7mm 9mm !important;
                 box-shadow: none !important;
                 border-radius: 0 !important;
                 width: 210mm !important;
                 min-height: 296mm !important;
-                height: 296mm !important;
-                overflow: hidden;
+                height: auto !important;
+                overflow: visible !important;
             }
             .a4-page:not(.is-last-visible) {
                 page-break-after: always;
@@ -547,18 +547,31 @@
 
 @php
     if (!function_exists('to_fa')) {
-        function to_fa($number, $decimals = 0) {
+        function to_fa($number, $decimals = 0, $withSign = false) {
+            $faDigits = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+            $enDigits = ['0','1','2','3','4','5','6','7','8','9'];
+
             if ($number === null || $number === '') return '۰';
+
             if (!is_numeric($number)) {
-                return str_replace(['0','1','2','3','4','5','6','7','8','9'], ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'], (string) $number);
+                return str_replace($enDigits, $faDigits, (string) $number);
             }
-            $formatted = number_format((float) $number, $decimals, '.', ',');
-            return str_replace(['0','1','2','3','4','5','6','7','8','9'], ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'], $formatted);
+
+            $val = (float) $number;
+            $sign = '';
+            if ($val < 0) {
+                $sign = "\u{200E}-";
+            } elseif ($withSign && $val > 0) {
+                $sign = "\u{200E}+";
+            }
+
+            $formatted = number_format(abs($val), $decimals, '.', ',');
+            return $sign . str_replace($enDigits, $faDigits, $formatted);
         }
     }
 
     $periodTitle      = $period->name ?? ($period->month_name . ' ' . $period->year);
-    $printDate        = to_fa(verta()->format('Y/m/d'));
+    $printDate        = function_exists('verta') ? to_fa(verta()->format('Y/m/d')) : to_fa(now()->format('Y/m/d'));
     $costPercentages  = $costPerKw->percent();
     $totalAllCosts    = array_sum(array_column($costPercentages, 'price'));
     $costChartLabels  = array_keys(array_filter($costPercentages, fn($i) => ($i['price'] ?? 0) > 0));
@@ -581,7 +594,6 @@
     $renewable        = $bill->purchases ? $bill->purchases->renewable() : \App\ValueObjects\PurchaseData::empty();
     $purchaseTypes    = \App\Models\Purchase::TYPE_TITLE;
 
-    // داده‌های مقایسه سناریو (با خرید در برابر بدون خرید)
     $baseBillWithoutPurchases = $profit->billWithoutAnyPurchase();
     $costWithoutPurchases     = $baseBillWithoutPurchases->currentPeriodTotal()
         + ($bill->isUnifiedBill() ? 0 : $costPerKw->getTransitCostWithTax());
@@ -598,10 +610,11 @@
         <label class="tab-check"><input type="checkbox" data-target="page-cost-analysis" checked onchange="syncPrintPages()"> ۵. بهای تمام‌شده</label>
         <label class="tab-check"><input type="checkbox" data-target="page-audit" checked onchange="syncPrintPages()"> ۶. صحت‌سنجی و ممیزی</label>
         <label class="tab-check"><input type="checkbox" data-target="page-analysis" checked onchange="syncPrintPages()"> ۷. تحلیل هوشمند</label>
+        <label class="tab-check"><input type="checkbox" data-target="page-period-rates" checked onchange="syncPrintPages()"> ۸. نرخ‌های دوره</label>
     </div>
 
     <div class="toolbar-actions">
-        <button type="button" onclick="toggleAllTabs()" class="btn-toolbar btn-select-all">انتخاب همه</button>
+        <button type="button" id="btn-toggle-all" onclick="toggleAllTabs()" class="btn-toolbar btn-select-all">لغو انتخاب همه</button>
         <button type="button" onclick="window.print()" class="btn-toolbar btn-print">
             <i class="ri-printer-line"></i> چاپ / ذخیره PDF
         </button>
@@ -615,7 +628,6 @@
 {{-- ================================================================================= --}}
 <section class="a4-page" id="page-consum-lf">
     <div>
-        {{-- سربرگ مشترک صفحه ۱ --}}
         <div class="report-header">
             <div class="header-brand-wrap">
                 <img src="{{ asset('assets/images/brand-logos/desktop-logo.png') }}" alt="اُرسان" class="header-logo">
@@ -636,7 +648,6 @@
             </div>
         </div>
 
-        {{-- شناسنامه فنی و مهندسی مشترک در دوره --}}
         <div class="customer-info-box">
             <div><strong>نام مشترک:</strong> {{ $customer->name }}</div>
             <div><strong>ساختار قبض:</strong> {{ $bill->isUnifiedBill() ? 'تجمیعی (یکجا)' : 'انرژی و ترانزیت مجزا' }}</div>
@@ -653,7 +664,6 @@
             <div><strong>ضریب بار (LF):</strong> <span class="status-badge status-minor">٪{{ to_fa($bill->loadFactor(), 1) }}</span></div>
         </div>
 
-        {{-- ۴ کارت شاخص کلیدی (KPIs) --}}
         <div class="kpi-grid">
             <div class="kpi-card">
                 <div class="kpi-label">ارزش کل سبد انرژی دوره</div>
@@ -668,14 +678,14 @@
             <div class="kpi-card gold">
                 <div class="kpi-label">سود خالص سبد خرید</div>
                 <div class="kpi-number" style="color: {{ $totalProfitVal >= 0 ? '#15803d' : '#b91c1c' }};">
-                    {{ $totalProfitVal > 0 ? '+' : '' }}{{ to_fa($totalProfitVal) }}
+                    {{ to_fa($totalProfitVal, 0, true) }}
                 </div>
-                <span class="kpi-unit">کاهش هزینه کل سبد: {{ $profitPercent > 0 ? '+' : '' }}{{ to_fa($profitPercent, 1) }}٪</span>
+                <span class="kpi-unit">کاهش هزینه کل سبد: {{ to_fa($profitPercent, 1, true) }}٪</span>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">صرفه‌جویی در انرژی پایه شبکه</div>
                 <div class="kpi-number" style="color: {{ $savingPercent >= 0 ? '#15803d' : '#b91c1c' }};">
-                    {{ $savingPercent > 0 ? '+' : '' }}{{ to_fa($savingPercent, 1) }}٪
+                    {{ to_fa($savingPercent, 1, true) }}٪
                 </div>
                 <span class="kpi-unit">نسبت به تأمین ۱۰۰٪ از شبکه</span>
             </div>
@@ -687,7 +697,7 @@
                 <span>۱. تفکیک مصارف انرژی اکتیو در بازه‌های زمانی و وضعیت توان راکتیو</span>
                 @if(isset($change) && $change !== null)
                     <span style="font-size: 8px; color: var(--orsan-brown);">
-                        تغییر مصرف نسبت به دوره قبل: {{ $change > 0 ? '+' : '' }}{{ to_fa($change, 1) }}٪
+                        تغییر مصرف نسبت به دوره قبل: {{ to_fa($change, 1, true) }}٪
                     </span>
                 @endif
             </div>
@@ -732,7 +742,6 @@
                 </div>
             </div>
 
-            {{-- جدول فشرده پایش راکتیو و بانک خازنی --}}
             <table class="report-table brown-header">
                 <thead>
                 <tr>
@@ -793,7 +802,7 @@
                     <td><span class="num-cell">{{ to_fa($bill->maxDemand()) }}</span></td>
                     <td>
                         @if($hasDemandAbuse)
-                            <span class="status-badge status-mismatch">+{{ to_fa($bill->excessDemand()) }} مازاد</span>
+                            <span class="status-badge status-mismatch">{{ to_fa($bill->excessDemand(), 0, true) }} مازاد</span>
                         @else
                             <span class="status-badge status-matched">{{ to_fa(max(0, $bill->contractPower() - $bill->maxDemand())) }} رزرو</span>
                         @endif
@@ -885,7 +894,6 @@
             </div>
         </div>
 
-        {{-- جدول ۱: بهای انرژی تأمین‌شده از شبکه (نیابت) --}}
         <div class="section-title" style="margin-top: 0;">
             <span>الف) محاسبه بهای انرژی تأمین‌شده از شبکه (نیابت) به تفکیک بازه‌ها</span>
             <span style="font-size: 8px; color: #64748b;">مبالغ به ریال</span>
@@ -917,7 +925,6 @@
             </tbody>
         </table>
 
-        {{-- جدول ۲: مابه‌التفاوت اجرای مقررات --}}
         <div class="section-title brown-bar">
             <span>ب) محاسبه مابه‌التفاوت اجرای مقررات به تفکیک بازه‌ها</span>
             <span style="font-size: 8px; color: var(--orsan-brown);">مبالغ به ریال</span>
@@ -949,7 +956,6 @@
             </tbody>
         </table>
 
-        {{-- جدول ۳: خلاصه سرفصل‌های محاسبه‌شده قبض انرژی و ترانزیت --}}
         <div class="section-title">
             <span>ج) خلاصه سرفصل‌های مالی صورتحساب انرژی و ترانزیت دوره</span>
             <span style="font-size: 8px; color: #64748b;">مبنای توان ترانزیت: {{ to_fa($bill->transit?->amountCalculate() ?? 0) }} kW</span>
@@ -1010,7 +1016,6 @@
             </div>
         </div>
 
-        {{-- جدول تفصیلی بسته‌های خرید ثبت‌شده --}}
         <div class="section-title" style="margin-top: 0;">
             <span>الف) جدول تفصیلی بسته‌های خرید انرژی (دوجانبه، بورس و سبز) به تفکیک بازه‌ها</span>
         </div>
@@ -1033,12 +1038,16 @@
             </thead>
             <tbody>
             @php
-                $sumBaseCost  = 0;
-                $sumTotalCost = 0;
+                $sumMid = $sumPeak = $sumLow = $sumFriday = $sumTotalKwh = $sumBaseCost = $sumTotalCost = 0;
             @endphp
             @forelse($consumption->purchases as $idx => $purModel)
                 @php
                     $pData         = \App\ValueObjects\PurchaseData::fromObject($purModel);
+                    $sumMid       += $pData->mid;
+                    $sumPeak      += $pData->peak;
+                    $sumLow       += $pData->low;
+                    $sumFriday    += $pData->friday;
+                    $sumTotalKwh  += $pData->total();
                     $sumBaseCost  += $pData->baseCost();
                     $sumTotalCost += $pData->cost();
                 @endphp
@@ -1064,14 +1073,14 @@
             @if($consumption->purchases->count() > 0)
                 <tr class="grand-total-row">
                     <td colspan="2" class="text-start">جمع کل قراردادهای خرید دوره</td>
-                    <td><span class="num-cell">{{ to_fa($consumption->purchases->sum('mid_usage')) }}</span></td>
+                    <td><span class="num-cell">{{ to_fa($sumMid) }}</span></td>
                     <td>—</td>
-                    <td><span class="num-cell">{{ to_fa($consumption->purchases->sum('peak_usage')) }}</span></td>
+                    <td><span class="num-cell">{{ to_fa($sumPeak) }}</span></td>
                     <td>—</td>
-                    <td><span class="num-cell">{{ to_fa($consumption->purchases->sum('low_usage')) }}</span></td>
+                    <td><span class="num-cell">{{ to_fa($sumLow) }}</span></td>
                     <td>—</td>
-                    <td><span class="num-cell">{{ to_fa($consumption->purchases->sum('friday_usage')) }}</span></td>
-                    <td><span class="num-cell">{{ to_fa($consumption->purchases->sum('total_usage')) }}</span></td>
+                    <td><span class="num-cell">{{ to_fa($sumFriday) }}</span></td>
+                    <td><span class="num-cell">{{ to_fa($sumTotalKwh) }}</span></td>
                     <td><span class="num-cell">{{ to_fa($sumBaseCost) }}</span></td>
                     <td><span class="num-cell">{{ to_fa($sumTotalCost) }}</span></td>
                 </tr>
@@ -1079,7 +1088,6 @@
             </tbody>
         </table>
 
-        {{-- جدول مشمول ماده ۱۶ (انرژی‌های تجدیدپذیر) --}}
         @php
             $made16Percent  = $rate ? $rate->made16Percent() : 0;
             $subjectAmount  = round($bill->consum->total() * ($made16Percent / 100));
@@ -1122,7 +1130,6 @@
             </tbody>
         </table>
 
-        {{-- جدول جامع تحلیل سودآوری سبد خریدهای انرژی --}}
         <div class="section-title brown-bar">
             <span>ج) تحلیل جامع سودآوری سبد خریدهای انرژی (مقایسه با تعرفه شبکه سراسری)</span>
             <span style="font-size: 8px; color: var(--orsan-brown);">مبالغ با احتساب مالیات ارزش افزوده (ریال)</span>
@@ -1179,13 +1186,13 @@
                     <td><span class="num-cell">{{ $hasPurchase ? to_fa($gridEq) : '۰' }}</span></td>
                     <td>
                         <span class="num-cell" style="color: {{ $hasPurchase ? ($isProfitable ? '#15803d' : '#b91c1c') : 'inherit' }};">
-                            {{ $diff < 0 ? '-' : ($hasPurchase && $diff > 0 ? '+' : '') }}{{ to_fa(abs($diff)) }}
+                            {{ to_fa($diff, 0, $hasPurchase) }}
                         </span>
                     </td>
                     <td>
                         @if($hasPurchase)
                             <span class="status-badge {{ $isProfitable ? 'status-matched' : 'status-mismatch' }}">
-                                {{ ($res->percent ?? 0) > 0 ? '+' : '' }}{{ to_fa($res->percent ?? 0, 1) }}٪
+                                {{ to_fa($res->percent ?? 0, 1, true) }}٪
                             </span>
                         @else
                             ۰٪
@@ -1209,12 +1216,12 @@
                 <td><span class="num-cell">{{ to_fa($totalPurchaseCost + $totalProfit) }}</span></td>
                 <td>
                     <span class="num-cell" style="color: {{ $isTotalProfitable ? '#15803d' : '#b91c1c' }};">
-                        {{ $totalProfit < 0 ? '-' : '+' }}{{ to_fa(abs($totalProfit)) }}
+                        {{ to_fa($totalProfit, 0, true) }}
                     </span>
                 </td>
                 <td>
                     <span class="status-badge {{ $isTotalProfitable ? 'status-matched' : 'status-mismatch' }}">
-                        {{ $overallPercent > 0 ? '+' : '' }}{{ to_fa($overallPercent, 1) }}٪
+                        {{ to_fa($overallPercent, 1, true) }}٪
                     </span>
                 </td>
             </tr>
@@ -1254,7 +1261,6 @@
             </div>
         </div>
 
-        {{-- جدول ساختار بهای تمام‌شده و نمودار دایره‌ای --}}
         <div class="grid-cost">
             <div>
                 <div class="section-title" style="margin-top: 0;">
@@ -1291,7 +1297,6 @@
             </div>
         </div>
 
-        {{-- مقایسه سناریوی مالی (با بورس در برابر بدون بورس) --}}
         <div class="section-title brown-bar" style="margin-top: 10px;">
             <span>ب) تحلیل حساسیت و مقایسه سناریوی فعلی با تأمین ۱۰۰٪ از شبکه سراسری</span>
         </div>
@@ -1323,7 +1328,7 @@
                 <td><span class="num-cell" style="color: var(--orsan-brown);">{{ to_fa($costPerKw->cost(), 1) }}</span></td>
                 <td>
                     <span class="status-badge {{ $totalProfitVal >= 0 ? 'status-matched' : 'status-mismatch' }}">
-                        {{ $totalProfitVal > 0 ? '+' : '' }}{{ to_fa($totalProfitVal) }} ریال ({{ $profitPercent > 0 ? '+' : '' }}{{ to_fa($profitPercent, 1) }}٪)
+                        {{ to_fa($totalProfitVal, 0, true) }} ریال ({{ to_fa($profitPercent, 1, true) }}٪)
                     </span>
                 </td>
             </tr>
@@ -1363,7 +1368,6 @@
             </div>
         </div>
 
-        {{-- جدول ۱: ممیزی اقلام صورتحساب انرژی توانیر --}}
         <div class="section-title" style="margin-top: 0;">
             <span>الف) ممیزی اقلام صورتحساب انرژی (توانیر)</span>
             <span style="font-size: 8.5px; color: var(--orsan-brown);">شماره سریال قبض: {{ to_fa($audit->billNumber ?? 'ثبت‌نشده') }}</span>
@@ -1382,7 +1386,6 @@
             @forelse($audit->items as $row)
                 @php
                     $diff    = (float) $row['diff'];
-                    $absDiff = abs($diff);
                     $status  = $row['status'];
                     $isGrand = !empty($row['is_grand']);
                 @endphp
@@ -1390,11 +1393,7 @@
                     <td class="text-start"><strong>{{ $row['label'] }}</strong></td>
                     <td><span class="num-cell">{{ to_fa($row['official']) }}</span></td>
                     <td><span class="num-cell">{{ to_fa($row['calc']) }}</span></td>
-                    <td>
-                        <span class="num-cell">
-                            {{ $absDiff == 0 ? '۰' : (($diff > 0 ? '+' : '-') . to_fa($absDiff)) }}
-                        </span>
-                    </td>
+                    <td><span class="num-cell">{{ to_fa($diff, 0, true) }}</span></td>
                     <td>
                         @if($status === 'matched')
                             <span class="status-badge status-matched">منطبق</span>
@@ -1411,7 +1410,6 @@
             </tbody>
         </table>
 
-        {{-- جدول ۲: ممیزی اقلام فاکتور ترانزیت --}}
         <div class="section-title brown-bar" style="margin-top: 10px;">
             <span>ب) ممیزی اقلام فاکتور ترانزیت برق (مبنای توان: {{ to_fa($bill->transit?->amountCalculate() ?? 0) }} kW | نرخ: {{ to_fa($bill->transit?->rate() ?? 0) }} ریال)</span>
             <span style="font-size: 8.5px; color: var(--orsan-brown);">سریال فاکتور: {{ to_fa($audit->transitBillNumber ?? 'ثبت‌نشده') }}</span>
@@ -1430,7 +1428,6 @@
             @forelse($audit->transitItems as $row)
                 @php
                     $diff      = (float) $row['diff'];
-                    $absDiff   = abs($diff);
                     $status    = $row['status'];
                     $isGrand   = !empty($row['is_grand']);
                     $unitLabel = ($row['unit'] ?? 'ریال') !== 'ریال' ? ' ' . $row['unit'] : '';
@@ -1439,11 +1436,7 @@
                     <td class="text-start"><strong>{{ $row['label'] }}</strong></td>
                     <td><span class="num-cell">{{ to_fa($row['official']) }}</span><span style="font-size:8px;">{{ $unitLabel }}</span></td>
                     <td><span class="num-cell">{{ to_fa($row['calc']) }}</span><span style="font-size:8px;">{{ $unitLabel }}</span></td>
-                    <td>
-                        <span class="num-cell">
-                            {{ $absDiff == 0 ? '۰' : (($diff > 0 ? '+' : '-') . to_fa($absDiff)) }}
-                        </span>
-                    </td>
+                    <td><span class="num-cell">{{ to_fa($diff, 0, true) }}</span></td>
                     <td>
                         @if($status === 'matched')
                             <span class="status-badge status-matched">منطبق</span>
@@ -1469,7 +1462,7 @@
 
 
 {{-- ================================================================================= --}}
-{{-- صفحه آخر (تب ۷): تحلیل مدیریتی و توصیه‌های بهینه‌سازی هوشمند --}}
+{{-- صفحه بعد (تب ۷): تحلیل مدیریتی و توصیه‌های بهینه‌سازی هوشمند --}}
 {{-- ================================================================================= --}}
 <section class="a4-page" id="page-analysis">
     <div>
@@ -1537,14 +1530,48 @@
         @endif
     </div>
 
-
+    <div class="page-footer">
+        <span>سامانه مدیریت و ممیزی انرژی صنعتی اُرسان — مشترک: {{ $customer->name }} ({{ $periodTitle }})</span>
+        <span class="page-counter-footer"></span>
+    </div>
 </section>
 
 
-{{-- اسکریپت مدیریت انتخاب صفحات (شامل صفحه ترکیبی تب ۱ و ۲) و رسم نمودارها --}}
+{{-- ================================================================================= --}}
+{{-- صفحه آخر (تب ۸): نرخ‌های دوره --}}
+{{-- ================================================================================= --}}
+<section class="a4-page" id="page-period-rates">
+    <div>
+        <div class="report-header">
+            <div class="header-brand-wrap">
+                <img src="{{ asset('assets/images/brand-logos/desktop-logo.png') }}" alt="اُرسان" class="header-logo">
+                <div class="header-brand">
+                    <span class="company">کاوشگران انرژی اُرسان</span>
+                    <span class="sub">پیوست تعرفه‌ای: جداول نرخ‌های مصوب و اعمال‌شده دوره</span>
+                </div>
+            </div>
+            <div class="header-center">
+                <div class="title">نرخ‌های دوره</div>
+                <span class="period-badge">{{ $customer->name }} | دوره {{ $periodTitle }}</span>
+            </div>
+            <div class="header-meta">
+                <span class="header-tab-tag">تب ۸: نرخ‌های دوره</span>
+                <div><strong>تاریخ گزارش:</strong> {{ $printDate }}</div>
+                <div class="page-counter"></div>
+            </div>
+        </div>
+        @include('report.bill.tabPeriodRates', ['tablesOnly' => true, 'toFa' => 'to_fa'])
+    </div>
+
+    <div class="page-footer">
+        <span>سامانه مدیریت و ممیزی انرژی صنعتی اُرسان — مشترک: {{ $customer->name }} ({{ $periodTitle }})</span>
+        <span class="page-counter-footer"></span>
+    </div>
+</section>
+
+
 <script>
     function syncPrintPages() {
-        // ۱. مدیریت مستقل تب ۱ و تب ۲ در صفحه اول (#page-consum-lf)
         const chk1 = document.getElementById('chk-tab-1');
         const chk2 = document.getElementById('chk-tab-2');
         const sec1 = document.getElementById('sec-tab-consumption');
@@ -1572,23 +1599,23 @@
             }
         }
 
-        // ۲. مدیریت سایر صفحات مستقل
         document.querySelectorAll('.slim-toolbar input[type="checkbox"][data-target]').forEach((cb) => {
             const pageEl = document.getElementById(cb.getAttribute('data-target'));
-            if (!pageEl) return;
-            pageEl.classList.toggle('is-excluded', !cb.checked);
+            if (pageEl) pageEl.classList.toggle('is-excluded', !cb.checked);
         });
 
-        // ۳. محاسبه ترتیب صفحات قابل نمایش و به‌روزرسانی شماره صفحه
+        const allCheckboxes = Array.from(document.querySelectorAll('.slim-toolbar input[type="checkbox"]'));
+        const toggleBtn = document.getElementById('btn-toggle-all');
+        if (toggleBtn) {
+            toggleBtn.textContent = allCheckboxes.every(cb => cb.checked) ? 'لغو انتخاب همه' : 'انتخاب همه';
+        }
+
         const visiblePages = Array.from(document.querySelectorAll('.a4-page:not(.is-excluded)'));
         const totalVisible = visiblePages.length;
 
         visiblePages.forEach((pageEl, index) => {
             pageEl.classList.toggle('is-last-visible', index === totalVisible - 1);
-
-            const pNum = (index + 1).toLocaleString('fa-IR');
-            const pTot = totalVisible.toLocaleString('fa-IR');
-            const labelText = `صفحه ${pNum} از ${pTot}`;
+            const labelText = `صفحه ${(index + 1).toLocaleString('fa-IR')} از ${totalVisible.toLocaleString('fa-IR')}`;
 
             const headerCounter = pageEl.querySelector('.page-counter');
             if (headerCounter) headerCounter.textContent = labelText;
@@ -1607,234 +1634,189 @@
         syncPrintPages();
     }
 
-    document.addEventListener("DOMContentLoaded", function () {
+    function renderChart(selector, options) {
+        const el = document.querySelector(selector);
+        if (!el || typeof ApexCharts === 'undefined') return;
+
+        const baseOptions = {
+            chart: {
+                fontFamily: 'Vazirmatn, Tahoma, sans-serif',
+                animations: { enabled: false },
+                toolbar: { show: false }
+            }
+        };
+
+        new ApexCharts(el, {
+            ...options,
+            chart: { ...baseOptions.chart, ...(options.chart || {}) }
+        }).render();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
         syncPrintPages();
 
-        if (typeof ApexCharts === 'undefined') return;
-
-        // ۱. نمودار دایره‌ای پراکندگی مصرف در بازه‌ها (تب ۱ - صفحه اول)
-        var consumEl = document.querySelector("#pdf-pie-consum");
-        if (consumEl) {
-            new ApexCharts(consumEl, {
-                series: [
-                    {{ (float) $bill->consum->mid }},
-                    {{ (float) $bill->consum->peak }},
-                    {{ (float) $bill->consum->low }},
-                    {{ (float) $bill->consum->friday }}
-                ],
-                labels: ['میان‌باری', 'اوج‌بار', 'کم‌باری', 'اوج جمعه'],
-                chart: {
-                    type: 'donut',
-                    height: 125,
-                    fontFamily: 'Vazirmatn, Tahoma, sans-serif',
-                    animations: { enabled: false }
-                },
-                colors: ['#1a4d2e', '#8b5a2b', '#2a9d8f', '#3975bd'],
-                stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
-                dataLabels: { enabled: true, style: { fontSize: '8px', fontFamily: 'Vazirmatn' } },
-                legend: { position: 'left', fontSize: '8px', offsetY: 2 },
-                plotOptions: {
-                    pie: {
-                        donut: {
-                            size: '60%',
-                            labels: {
+        // ۱. نمودار دایره‌ای پراکندگی مصرف در بازه‌ها
+        renderChart('#pdf-pie-consum', {
+            series: [
+                {{ (float) $bill->consum->mid }},
+                {{ (float) $bill->consum->peak }},
+                {{ (float) $bill->consum->low }},
+                {{ (float) $bill->consum->friday }}
+            ],
+            labels: ['میان‌باری', 'اوج‌بار', 'کم‌باری', 'اوج جمعه'],
+            chart: { type: 'donut', height: 125 },
+            colors: ['#1a4d2e', '#8b5a2b', '#2a9d8f', '#3975bd'],
+            stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
+            dataLabels: { enabled: true, style: { fontSize: '8px', fontFamily: 'Vazirmatn' } },
+            legend: { position: 'left', fontSize: '8px', offsetY: 2 },
+            plotOptions: {
+                pie: {
+                    donut: {
+                        size: '60%',
+                        labels: {
+                            show: true,
+                            total: {
                                 show: true,
-                                total: {
-                                    show: true,
-                                    label: 'کل مصرف',
-                                    fontSize: '8px',
-                                    fontWeight: 800,
-                                    color: '#1a4d2e',
-                                    formatter: w => {
-                                        const sum = w.globals.seriesTotals.reduce((a, b) => a + b, 0);
-                                        return Number(sum).toLocaleString('fa-IR');
-                                    }
-                                }
+                                label: 'کل مصرف',
+                                fontSize: '8px',
+                                fontWeight: 800,
+                                color: '#1a4d2e',
+                                formatter: w => Number(w.globals.seriesTotals.reduce((a, b) => a + b, 0)).toLocaleString('fa-IR')
                             }
                         }
                     }
                 }
-            }).render();
-        }
+            }
+        });
 
-        // ۲. گیج شعاعی ضریب بار (تب ۲ - صفحه اول)
-        var gaugeEl = document.querySelector("#pdf-lf-gauge");
-        if (gaugeEl) {
-            var lfVal = {{ (float) $bill->loadFactor() }};
-            var lfColor = lfVal >= 70 ? '#1a4d2e' : (lfVal >= 50 ? '#c58a44' : '#dc2626');
-            new ApexCharts(gaugeEl, {
-                series: [lfVal],
-                chart: {
-                    type: 'radialBar',
-                    height: 125,
-                    fontFamily: 'Vazirmatn, Tahoma, sans-serif',
-                    animations: { enabled: false },
-                    sparkline: { enabled: true }
-                },
-                plotOptions: {
-                    radialBar: {
-                        startAngle: -100,
-                        endAngle: 100,
-                        track: { background: "#f1f5f9", strokeWidth: '95%' },
-                        dataLabels: {
-                            name: { show: false },
-                            value: {
-                                offsetY: 2,
-                                fontSize: '15px',
-                                fontWeight: '800',
-                                formatter: v => Number(v).toLocaleString('fa-IR') + '٪'
-                            }
+        // ۲. گیج شعاعی ضریب بار
+        const lfVal = {{ (float) $bill->loadFactor() }};
+        const lfColor = lfVal >= 70 ? '#1a4d2e' : (lfVal >= 50 ? '#c58a44' : '#dc2626');
+        renderChart('#pdf-lf-gauge', {
+            series: [lfVal],
+            chart: { type: 'radialBar', height: 125, sparkline: { enabled: true } },
+            plotOptions: {
+                radialBar: {
+                    startAngle: -100,
+                    endAngle: 100,
+                    track: { background: '#f1f5f9', strokeWidth: '95%' },
+                    dataLabels: {
+                        name: { show: false },
+                        value: {
+                            offsetY: 2,
+                            fontSize: '15px',
+                            fontWeight: '800',
+                            formatter: v => Number(v).toLocaleString('fa-IR') + '٪'
                         }
                     }
-                },
-                fill: { colors: [lfColor] },
-                labels: ['ضریب بار']
-            }).render();
-        }
+                }
+            },
+            fill: { colors: [lfColor] },
+            labels: ['ضریب بار']
+        });
 
-        // ۳. نمودار میله‌ای مقایسه سطوح توان (تب ۲ - صفحه اول)
-        var hierEl = document.querySelector("#pdf-lf-hierarchy");
-        if (hierEl) {
-            new ApexCharts(hierEl, {
-                series: [{
-                    name: 'توان الکتریکی',
-                    data: [
-                        {{ (float) $bill->contractPower() }},
-                        {{ (float) $bill->maxDemand() }},
-                        {{ (float) $bill->consum->averageKWhPerHour($periodDays) }}
-                    ]
-                }],
-                chart: {
-                    type: 'bar',
-                    height: 120,
-                    fontFamily: 'Vazirmatn, Tahoma, sans-serif',
-                    toolbar: { show: false },
-                    animations: { enabled: false }
-                },
-                plotOptions: {
-                    bar: {
-                        horizontal: true,
-                        distributed: true,
-                        borderRadius: 4,
-                        barHeight: '55%'
-                    }
-                },
-                colors: ['#1a4d2e', '#b91c1c', '#8b5a2b'],
-                xaxis: {
-                    categories: ['قدرت قراردادی', 'دیماند ماکزیمم', 'توان متوسط'],
-                    labels: {
-                        style: { fontSize: '8px', fontFamily: 'Vazirmatn' },
-                        formatter: v => Number(v).toLocaleString('fa-IR')
-                    }
-                },
-                yaxis: {
-                    labels: { style: { fontSize: '8.5px', fontWeight: 700, fontFamily: 'Vazirmatn' } }
-                },
-                dataLabels: {
-                    enabled: true,
-                    style: { fontSize: '8px', fontFamily: 'Vazirmatn', colors: ['#ffffff'] },
-                    formatter: v => Number(v).toLocaleString('fa-IR') + ' kW'
-                },
-                legend: { show: false }
-            }).render();
-        }
-
-        // ۴. نمودار دایره‌ای ساختار هزینه‌ها (تب ۵)
-        var costEl = document.querySelector("#pdf-pie-cost");
-        if (costEl) {
-            new ApexCharts(costEl, {
-                series: @json($costChartSeries),
-                labels: @json($costChartLabels),
-                chart: {
-                    type: 'donut',
-                    height: 175,
-                    fontFamily: 'Vazirmatn, Tahoma, sans-serif',
-                    animations: { enabled: false }
-                },
-                colors: ["#1a4d2e", "#8b5a2b", "#2a9d8f", "#3975bd", "#c58a44", "#475569", "#9a3412"],
-                stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
-                dataLabels: {
-                    enabled: true,
+        // ۳. نمودار میله‌ای مقایسه سطوح توان
+        renderChart('#pdf-lf-hierarchy', {
+            series: [{
+                name: 'توان الکتریکی',
+                data: [
+                    {{ (float) $bill->contractPower() }},
+                    {{ (float) $bill->maxDemand() }},
+                    {{ (float) $bill->consum->averageKWhPerHour($periodDays) }}
+                ]
+            }],
+            chart: { type: 'bar', height: 120 },
+            plotOptions: {
+                bar: { horizontal: true, distributed: true, borderRadius: 4, barHeight: '55%' }
+            },
+            colors: ['#1a4d2e', '#b91c1c', '#8b5a2b'],
+            xaxis: {
+                categories: ['قدرت قراردادی', 'دیماند ماکزیمم', 'توان متوسط'],
+                labels: {
                     style: { fontSize: '8px', fontFamily: 'Vazirmatn' },
-                    formatter: function (val) {
-                        return Math.round(val).toLocaleString('fa-IR') + "٪";
-                    }
-                },
-                legend: { position: 'left', fontSize: '8.5px', offsetY: 5 },
-                plotOptions: {
-                    pie: {
-                        donut: {
-                            size: '62%',
-                            labels: {
+                    formatter: v => Number(v).toLocaleString('fa-IR')
+                }
+            },
+            yaxis: {
+                labels: { style: { fontSize: '8.5px', fontWeight: 700, fontFamily: 'Vazirmatn' } }
+            },
+            dataLabels: {
+                enabled: true,
+                style: { fontSize: '8px', fontFamily: 'Vazirmatn', colors: ['#ffffff'] },
+                formatter: v => Number(v).toLocaleString('fa-IR') + ' kW'
+            },
+            legend: { show: false }
+        });
+
+        // ۴. نمودار دایره‌ای ساختار هزینه‌ها
+        renderChart('#pdf-pie-cost', {
+            series: @json($costChartSeries),
+            labels: @json($costChartLabels),
+            chart: { type: 'donut', height: 175 },
+            colors: ['#1a4d2e', '#8b5a2b', '#2a9d8f', '#3975bd', '#c58a44', '#475569', '#9a3412'],
+            stroke: { show: true, colors: ['#ffffff'], width: 1.5 },
+            dataLabels: {
+                enabled: true,
+                style: { fontSize: '8px', fontFamily: 'Vazirmatn' },
+                formatter: val => Math.round(val).toLocaleString('fa-IR') + '٪'
+            },
+            legend: { position: 'left', fontSize: '8.5px', offsetY: 5 },
+            plotOptions: {
+                pie: {
+                    donut: {
+                        size: '62%',
+                        labels: {
+                            show: true,
+                            name: { show: true, fontSize: '8.5px' },
+                            value: {
                                 show: true,
-                                name: { show: true, fontSize: '8.5px' },
-                                value: {
-                                    show: true,
-                                    fontSize: '9.5px',
-                                    fontWeight: 700,
-                                    formatter: val => Number(val).toLocaleString('fa-IR')
-                                },
-                                total: {
-                                    show: true,
-                                    label: 'جمع کل',
-                                    fontSize: '8.5px',
-                                    fontWeight: 800,
-                                    color: '#1a4d2e',
-                                    formatter: w => {
-                                        const sum = w.globals.seriesTotals.reduce((a, b) => a + b, 0);
-                                        return Number(sum).toLocaleString('fa-IR');
-                                    }
-                                }
+                                fontSize: '9.5px',
+                                fontWeight: 700,
+                                formatter: val => Number(val).toLocaleString('fa-IR')
+                            },
+                            total: {
+                                show: true,
+                                label: 'جمع کل',
+                                fontSize: '8.5px',
+                                fontWeight: 800,
+                                color: '#1a4d2e',
+                                formatter: w => Number(w.globals.seriesTotals.reduce((a, b) => a + b, 0)).toLocaleString('fa-IR')
                             }
                         }
                     }
                 }
-            }).render();
-        }
+            }
+        });
 
-        // ۵. نمودار مقایسه سناریوی مالی (تب ۵)
-        var scenarioEl = document.querySelector("#pdf-bar-scenario");
-        if (scenarioEl) {
-            new ApexCharts(scenarioEl, {
-                series: [{
-                    name: 'هزینه کل سبد (ریال)',
-                    data: [{{ (float) $totalAllCosts }}, {{ (float) $costWithoutPurchases }}]
-                }],
-                chart: {
-                    type: 'bar',
-                    height: 170,
-                    fontFamily: 'Vazirmatn, Tahoma, sans-serif',
-                    toolbar: { show: false },
-                    animations: { enabled: false }
-                },
-                plotOptions: {
-                    bar: {
-                        distributed: true,
-                        borderRadius: 5,
-                        columnWidth: '38%',
-                        dataLabels: { position: 'top' }
-                    }
-                },
-                colors: ['#1a4d2e', '#c5221f'],
-                xaxis: {
-                    categories: ['سناریوی فعلی (با خریدهای ثبت‌شده)', 'سناریوی بدون خرید (۱۰۰٪ تعرفه شبکه)'],
-                    labels: { style: { fontSize: '9px', fontWeight: 700, fontFamily: 'Vazirmatn' } }
-                },
-                yaxis: {
-                    labels: {
-                        style: { fontSize: '8.5px', fontFamily: 'Vazirmatn' },
-                        formatter: val => Math.round(val / 1000000).toLocaleString('fa-IR') + ' م.ر'
-                    }
-                },
-                dataLabels: {
-                    enabled: true,
-                    offsetY: -18,
-                    style: { fontSize: '9px', fontWeight: 800, fontFamily: 'Vazirmatn', colors: ['#1e293b'] },
-                    formatter: val => Math.round(val).toLocaleString('fa-IR') + ' ریال'
-                },
-                legend: { show: false }
-            }).render();
-        }
+        // ۵. نمودار مقایسه سناریوی مالی
+        renderChart('#pdf-bar-scenario', {
+            series: [{
+                name: 'هزینه کل سبد (ریال)',
+                data: [{{ (float) $totalAllCosts }}, {{ (float) $costWithoutPurchases }}]
+            }],
+            chart: { type: 'bar', height: 170 },
+            plotOptions: {
+                bar: { distributed: true, borderRadius: 5, columnWidth: '38%', dataLabels: { position: 'top' } }
+            },
+            colors: ['#1a4d2e', '#c5221f'],
+            xaxis: {
+                categories: ['سناریوی فعلی (با خریدهای ثبت‌شده)', 'سناریوی بدون خرید (۱۰۰٪ تعرفه شبکه)'],
+                labels: { style: { fontSize: '9px', fontWeight: 700, fontFamily: 'Vazirmatn' } }
+            },
+            yaxis: {
+                labels: {
+                    style: { fontSize: '8.5px', fontFamily: 'Vazirmatn' },
+                    formatter: val => Math.round(val / 1000000).toLocaleString('fa-IR') + ' م.ر'
+                }
+            },
+            dataLabels: {
+                enabled: true,
+                offsetY: -18,
+                style: { fontSize: '9px', fontWeight: 800, fontFamily: 'Vazirmatn', colors: ['#1e293b'] },
+                formatter: val => Math.round(val).toLocaleString('fa-IR') + ' ریال'
+            },
+            legend: { show: false }
+        });
     });
 </script>
 </body>

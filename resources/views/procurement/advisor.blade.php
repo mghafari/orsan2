@@ -464,6 +464,7 @@
                 </a>
             @endif
             @if(isset($result))
+                <a href="{{ route('procurement.index') }}" class="btn btn-sm btn-outline-secondary fw-bold px-3">پاک کردن تغییرات</a>
                 <button class="btn btn-sm btn-outline-success fw-bold px-3" type="button" onclick="toggleA4Preview(true)">
                     <i class="ri-file-search-line align-middle me-1"></i> پیش‌نمایش A4
                 </button>
@@ -476,6 +477,8 @@
             @endif
         </div>
     </div>
+
+    @include('procurement.partials.advisory-notice')
 
     @if ($errors->any())
         <div class="alert alert-danger py-2 fs-12">

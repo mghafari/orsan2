@@ -519,6 +519,8 @@
                 </div>
 
                 {{-- شناسنامه فنی مشترک در شبیه‌سازی --}}
+                @include('procurement.partials.advisory-notice', ['forPrint' => true])
+
                 <div class="customer-info-box">
                     <div><strong>نام مشترک:</strong> {{ $customer->name }}</div>
                     <div><strong>مصرف اکتیو کل:</strong> {{ to_fa($totalGrossKwh) }} kWh</div>

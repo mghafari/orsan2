@@ -179,6 +179,8 @@
             @csrf
             @if($isEdit)
                 @method('PUT')
+            @else
+                <input type="hidden" name="used_ai_extraction" value="{{ old('used_ai_extraction') === '1' ? '1' : '0' }}">
             @endif
 
             <input type="hidden" name="temp_energy_bill_file" id="temp_energy_bill_file">
@@ -728,7 +730,8 @@
 
 @push('scripts')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="{{ asset('assets/libs/sweetalert2/sweetalert2.min.css') }}">
+    <script src="{{ asset('assets/libs/sweetalert2/sweetalert2.min.js') }}"></script>
     <script>
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     </script>
@@ -1686,6 +1689,7 @@
                     $progBar.addClass('d-none');
 
                     if (response && response.success) {
+                        $('#consumption-form [name="used_ai_extraction"]').val('1');
                         $dot.removeClass('idle processing').addClass('success');
                         $statusText.text('استخراج موفق');
                         $btnText.html('<i class="ri-check-line me-1"></i> استخراج مجدد سند');
@@ -2000,6 +2004,7 @@
                 syncOfficialDataToJson();
             });
 
+            let aiReviewConfirmed = false;
             $('#consumption-form').on('submit', function (e) {
                 let allErrors = validateWizardForm();
                 if (allErrors.length > 0) {
@@ -2021,6 +2026,27 @@
                             }, 250);
                         });
                     }
+                    return false;
+                }
+
+                if (this.elements.used_ai_extraction?.value === '1' && !aiReviewConfirmed) {
+                    e.preventDefault();
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'بررسی ارقام صورتحساب',
+                        text: 'پیش از ثبت، تمام ارقامی را که هوش مصنوعی از صورتحساب خوانده است با اصل صورتحساب تطبیق دهید. ممکن است بعضی از ارقام اشتباه خوانده شده باشند.',
+                        showCancelButton: true,
+                        focusCancel: true,
+                        cancelButtonText: 'بازگشت و بررسی',
+                        confirmButtonText: 'ارقام را بررسی کردم؛ ثبت شود',
+                        confirmButtonColor: '#143d2b'
+                    }).then(result => {
+                        if (result.isConfirmed) {
+                            aiReviewConfirmed = true;
+                            this.requestSubmit();
+                            aiReviewConfirmed = false;
+                        }
+                    });
                     return false;
                 }
 

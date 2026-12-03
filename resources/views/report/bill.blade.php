@@ -253,12 +253,20 @@
                                 @endif
                             </button>
                         </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-2 px-2 fs-13 fw-bold text-nowrap" id="tab-period-rates-btn" data-bs-toggle="tab" data-bs-target="#tab-period-rates" type="button" role="tab" aria-controls="tab-period-rates" aria-selected="false">
+                                <i class="ri-price-tag-3-line me-1 align-middle"></i> ۸. نرخ‌های دوره
+                            </button>
+                        </li>
                     </ul>
                 </div>
             </div>
 
             {{-- ۴. محتوای تب‌ها --}}
             <div class="tab-content" id="billTabContent">
+                <div class="tab-pane fade" id="tab-period-rates" role="tabpanel" aria-labelledby="tab-period-rates-btn">
+                    @include('report.bill.tabPeriodRates')
+                </div>
 
                 {{-- تب ۱: مصارف --}}
                 <div class="tab-pane fade show active" id="tab-consumption" role="tabpanel">

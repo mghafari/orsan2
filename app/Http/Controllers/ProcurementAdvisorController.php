@@ -8,17 +8,44 @@ use App\Models\Period;
 use App\Services\PeriodRateService;
 use App\Services\Procurement\OptimalProcurementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use App\Services\Procurement\ScenarioComparisonService;
 
 class ProcurementAdvisorController extends Controller
 {
-    public function index()
+    public function index(Request $request, ?string $resultId = null)
     {
+        return $this->showForm($request, 'advisor', $resultId);
+    }
+
+    private function showForm(Request $request, string $view, ?string $resultId)
+    {
+        $data = [];
+        if ($resultId !== null) {
+            $data = Cache::get($this->resultKey($request, $view, $resultId));
+            if ($data === null) {
+                return redirect()->route($view === 'advisor' ? 'procurement.index' : 'procurement.compare')
+                    ->withErrors(['result' => 'این نتیجه دیگر در دسترس نیست. برای مشاهدهٔ نتیجه، محاسبه را دوباره اجرا کنید.']);
+            }
+        }
         $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
         $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
 
-        return view('procurement.advisor', compact('customers', 'periods'));
+        return view('procurement.'.$view, $data + compact('customers', 'periods'));
+    }
+
+    private function resultKey(Request $request, string $view, string $resultId): string
+    {
+        return 'procurement:'.$request->session()->getId().':'.$view.':'.$resultId;
+    }
+
+    private function redirectToResult(Request $request, string $view, array $data)
+    {
+        $resultId = (string) Str::uuid();
+        Cache::put($this->resultKey($request, $view, $resultId), $data, now()->addMinutes((int) config('session.lifetime')));
+        return redirect()->route($view === 'advisor' ? 'procurement.result' : 'procurement.compare.result', ['resultId' => $resultId], 303);
     }
 
     public function fetchPeriodSetup(Request $request, PeriodRateService $rateService)
@@ -155,9 +182,6 @@ class ProcurementAdvisorController extends Controller
             'offer_rates.renewable.required_if' => 'در صورت مجاز بودن تجدیدپذیر، وارد کردن نرخ پیشنهادی تجدیدپذیر الزامی است.',
         ]);
 
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
-        $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
-
         $customer = Customer::findOrFail($validated['customer_id']);
         $period   = Period::findOrFail($validated['period_id']);
 
@@ -200,9 +224,7 @@ class ProcurementAdvisorController extends Controller
                 ->withErrors(['zero_grid_supply' => $e->getMessage()]);
         }
 
-        return view('procurement.advisor', compact(
-            'customers',
-            'periods',
+        return $this->redirectToResult($request, 'advisor', compact(
             'customer',
             'period',
             'result',
@@ -222,12 +244,9 @@ class ProcurementAdvisorController extends Controller
         return $data;
     }
 
-    public function compareIndex()
+    public function compareIndex(Request $request, ?string $resultId = null)
     {
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
-        $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
-
-        return view('procurement.compare', compact('customers', 'periods'));
+        return $this->showForm($request, 'compare', $resultId);
     }
 
     public function compareRun(
@@ -279,9 +298,6 @@ class ProcurementAdvisorController extends Controller
             'offer_rates.renewable.required_if' => 'در صورت فعال بودن گزینه «لحاظ کردن برق تجدیدپذیر»، وارد کردن نرخ پیشنهادی تجدیدپذیر الزامی است.',
         ]);
 
-        $customers = Customer::select('id', 'name', 'bill_identifier', 'contracted_demand')->orderBy('name')->get();
-        $periods   = Period::where('status', 1)->orderBy('year', 'desc')->orderBy('month', 'desc')->get();
-
         $customer = Customer::findOrFail($validated['customer_id']);
         $period   = Period::findOrFail($validated['period_id']);
 
@@ -311,9 +327,7 @@ class ProcurementAdvisorController extends Controller
 
         $comparison = $comparator->compare($customer, $baseRates, $validated);
 
-        return view('procurement.compare', compact(
-            'customers',
-            'periods',
+        return $this->redirectToResult($request, 'compare', compact(
             'customer',
             'period',
             'comparison',

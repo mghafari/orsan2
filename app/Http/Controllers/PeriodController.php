@@ -74,7 +74,24 @@ class PeriodController extends Controller
             ->pluck('value', 'term_setting_id')
             ->toArray();
 
-        return view('periods.rates', compact('period', 'groups', 'selectedGroupId', 'termSettings', 'existingTerms'));
+        $previousPeriod = Period::where(function ($query) use ($period) {
+            $query->where('year', '<', $period->year)
+                ->orWhere(function ($query) use ($period) {
+                    $query->where('year', $period->year)->where('month', '<', $period->month);
+                });
+        })->orderByDesc('year')->orderByDesc('month')->first();
+
+        $previousTerms = $previousPeriod && $selectedGroupId !== null
+            ? $previousPeriod->periodTerms()
+                ->where('customer_group_id', $selectedGroupId)
+                ->whereIn('term_setting_id', $termSettings->modelKeys())
+                ->pluck('value', 'term_setting_id')
+                ->all()
+            : [];
+
+        return view('periods.rates', compact(
+            'period', 'groups', 'selectedGroupId', 'termSettings', 'existingTerms', 'previousPeriod', 'previousTerms'
+        ));
     }
 
     public function storeRates(Request $request, Period $period)

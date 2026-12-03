@@ -95,7 +95,9 @@ Route::middleware(['auth', 'active.package'])->group(function () {
             Route::get('/', [ProcurementAdvisorController::class, 'index'])->name('index');
             Route::get('/setup', [ProcurementAdvisorController::class, 'fetchPeriodSetup'])->name('setup');
             Route::post('/optimize', [ProcurementAdvisorController::class, 'optimize'])->name('optimize');
+            Route::get('/optimize/{resultId?}', [ProcurementAdvisorController::class, 'index'])->whereUuid('resultId')->name('result');
             Route::get('/compare', [ProcurementAdvisorController::class, 'compareIndex'])->name('compare');
+            Route::get('/compare/{resultId}', [ProcurementAdvisorController::class, 'compareIndex'])->whereUuid('resultId')->name('compare.result');
             Route::post('/compare', [ProcurementAdvisorController::class, 'compareRun'])->name('compare.run');
         });
 
