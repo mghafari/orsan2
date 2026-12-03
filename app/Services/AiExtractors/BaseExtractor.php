@@ -162,11 +162,17 @@ abstract class BaseExtractor implements BillExtractorInterface
 
                 $sumUsage = $midUsage + $peakUsage + $lowUsage + $fridayUsage;
 
-                if ($sumUsage <= 0 && empty($title)) {
+                if (isset($purchase['column_total']) && abs($sumUsage - (float) $purchase['column_total']) > 1) {
+                    $qualityWarnings[] = "جمع بازه‌های خرید «{$title}» با جمع چاپی آن تطابق ندارد. این خرید را دستی بررسی و وارد کنید.";
+                    continue;
+                }
+
+                if ($sumUsage <= 0) {
                     continue;
                 }
 
                 $type = match (true) {
+                    str_contains($title, 'جهش تولید') => Purchase::TYPE_GREEN_BOURSE,
                     str_contains($title, 'ماده ۱۶')
                     || str_contains($title, 'ماده 16')
                     || str_contains($title, 'ماده۱۶')
@@ -313,6 +319,9 @@ abstract class BaseExtractor implements BillExtractorInterface
             $payable = $fin['total_payable'] ?? null;
             if ($current !== null && $debt !== null && $payable !== null) {
                 $sum = (float) $this->cleanNumber($current) + (float) $this->cleanNumber($debt);
+                if ($billType === 'unified') {
+                    $sum += $this->cleanNumber($data['transit_debt'] ?? null);
+                }
                 $amount = (float) $this->cleanNumber($payable);
                 if (abs($sum - $amount) > max(1000, abs($amount) * 0.005)) {
                     $warnings[] = 'جمع مبلغ جاری و بدهی قبلی با مبلغ قابل پرداخت صورتحساب هم‌خوان نیست.';
@@ -328,6 +337,18 @@ abstract class BaseExtractor implements BillExtractorInterface
      */
     protected function auditAndCrossCheckData(array $data, string $billType): array
     {
+        foreach (['energy_price', 'renewable_price'] as $field) {
+            $check = $data[$field . '_check'] ?? [];
+            $amounts = $check['amounts'] ?? null;
+            $total = $check['printed_total'] ?? null;
+            if ($billType !== 'transit' && is_array($amounts) && count($amounts) >= 2
+                && count($amounts) <= 4 && count(array_filter($amounts, 'is_numeric')) === count($amounts)
+                && is_numeric($total) && abs(array_sum($amounts) - $total) <= 1) {
+                $data['official_financials'][$field] = $total;
+                // Some providers also return a top-level field which the form merges last.
+                $data[$field] = $total;
+            }
+        }
         return $data;
     }
 
@@ -372,7 +393,7 @@ abstract class BaseExtractor implements BillExtractorInterface
             return 0;
         }
 
-        $str = trim($this->faToEnDigits((string) $value));
+        $str = str_replace('٫', '.', trim($this->faToEnDigits((string) $value)));
         $isNegative = str_contains($str, '-') || str_contains($str, '−') || (str_starts_with($str, '(') && str_ends_with($str, ')'));
 
         $clean = preg_replace('/[^\d\.]/', '', $str);
@@ -466,7 +487,7 @@ abstract class BaseExtractor implements BillExtractorInterface
 ۳. transit_rate: نرخ مصوب حق‌العمل عبور (ریال/kWh).
 ۴. transit_base_price: بهای خالص ترانزیت قبل از مالیات.
 ۵. transit_tax: مالیات و عوارض ترانزیت (۱۰٪).
-۶. transit_debt: بدهی قبلی ترانزیت (ریال).
+۶. transit_debt: بدهی قبلی ترانزیت (ریال، بستانکاری با علامت منفی).
 ۷. transit_adjustment: مبالغ اصلاحیه یا تعدیلات ترانزیت (در صورت بستانکار بودن با علامت منفی).
 ۸. transit_total_payable: مبلغ کل قابل پرداخت فاکتور ترانزیت (ریال).
 
@@ -505,12 +526,19 @@ PROMPT;
    - در جدول اقلام مالی یا بهای خدمات این قبض، سطری با عنوان «هزینه ترانزیت»، «حق‌العمل ترانزیت»، «عبور شبکه» یا «نرخ ترانزیت» درج شده است.
    - در این صورت، مقدار این ردیف را در official_financials.transit_cost و نرخ آن را در official_financials.transit_rate قرار دهید و billing_structure_type را برابر 2 بگذارید.
 
+در قبض واحد، مانده قبلی ترانزیت را فقط اگر جداگانه مشخص است در transit_debt بیاورید (بستانکاری منفی). debt مانده قبلی پس از کسر همین سهم است. اگر فقط مانده کل درج شده، کل را در debt قرار دهید و transit_debt را null بگذارید.
+
 قوانین استخراج اطلاعات پایه:
 ۱. شناسه قبض (bill_identifier): دقیقاً عدد درج‌شده در کادر «شناسه قبض» در بالای قبض (مثلاً ۱۲۶۹۸۳۸۲۱۲۰۲۹).
 ۲. مصرف کل کنتور (Active Energy): ارقام all_mid_use، all_pik_use و all_low_use را منحصراً از سطر یا ستون «مصرف کل» بردارید.
 ۳. توان و دیماند: contract_power (قدرت قراردادی kW) و use_power (ماکزیمم دیماند مصرفی kW).
 ۴. تعدیلات (adjustment): مبلغ ریالی تعدیلات صورتحساب انرژی (در صورت بستانکار بودن با علامت منفی).
-۵. خریدها (purchases): کلیه معاملات بورس انرژی، بورس سبز، دوجانبه، تضمینی و... را از جدول معاملات خارج از بازار استخراج کنید.
+۵. خریدها (purchases): تنها منبع مقدار خرید، جدول تفکیک مصرف و خرید دوره جاری است. جدول را با مفهوم سربرگ، واحد kWh و بازه‌های مصرف پیدا کنید. شماره صفحه، ترتیب ستون‌ها، واژه‌بندی و افقی یا عمودی بودن جدول ثابت نیست. مقدار هر خرید را از تقاطع عنوان همان خرید و بازه مربوطه بردارید. در صورت نبود جدول یا نامشخص بودن عنوان، از قسمت‌های دیگر قبض عدد جایگزین نکنید و purchases را برای خرید احرازنشده خالی بگذارید.
+
+برای energy_price جمع ریالی ستون «بهای انرژی تأمین‌شده» یا عنوان هم‌معنی در همان جدول بازه‌های مصرف را بخوانید. اگر شناسایی نشد null برگردانید. برای کنترل مستقل، مبالغ ریالی ستون «بهای انرژی تأمین‌شده» در جدول بازه‌های مصرف و جمع چاپی همان ستون را در energy_price_check قرار دهید. فقط بازه‌های موجود را بیاورید. اگر جدول کامل خوانا نیست amounts را null بگذارید. مقادیر جدول معوقات ماده ۳، تعدیلات، سوابق، نرخ و کیلووات‌ساعت متعلق به این ستون نیستند.
+برای renewable_price مبلغ ریالی ردیف «مابه‌التفاوت ماده ۱۶ جهش تولید» را در اقلام مالی دوره بخوانید. برای کنترل مستقل، ارقام ستون «مبلغ ریال» بازه‌ها و جمع چاپی همان ستون در جدول تفصیلی ماده ۱۶ را در renewable_price_check بگذارید. اگر ردیف اصلی ناخواناست null بدهید. مقدار خرید، تولید یا مصرف بر حسب kWh را به جای مبلغ وارد نکنید.
+برای reactive_price از ردیف بهای انرژی راکتیو، برای tax و charge از مالیات و عوارض دوره جاری استفاده کنید. صفر چاپ‌شده را حفظ کنید.
+در purchases عنوان چاپی ستون را عیناً در title ثبت کنید. خرید سبز و خرید ماده ۱۶ یک قلم است. خرید تحت مالکیت و غیر تحت مالکیت ستون‌های مستقل‌اند. هر ستون را از سربرگ تا ارقام بازه‌ها دنبال کنید و جمع را با مجموع چاپی همان ستون کنترل کنید. مقدار خرید از جدول تفصیلی ماده ۱۶، سوابق، جدول دیماند بر حسب kW یا ستون تأمین شرکت برداشت نشود. برای هر خرید، مجموع چاپی همان ستون را در column_total بیاورید و اگر چاپ نشده null بگذارید.
 
 کدهای نوع قرارداد در purchases:
 - دوجانبه: 1 | بورس انرژی عادی: 2 | بورس سبز / ماده ۱۶: 3 | تجدیدپذیر مالکیت سرمایه‌گذار: 4 | تجدیدپذیر غیر مالکیت: 5 | تابلوی آزاد: 6 | تضمینی: 7 | مقیاس کوچک: 8 | قطع‌نشو: 9 | گواهی صرفه‌جویی: 10
@@ -534,13 +562,17 @@ PROMPT;
   "all_friday_use": null,
   "reactive_use": null,
   "debt": null,
+  "transit_debt": null,
   "adjustment": null,
   "transit_adjustment": null,
+  "renewable_price_check": {"amounts": null, "printed_total": null},
+  "energy_price_check": {"amounts": null, "printed_total": null},
   "adjustment_type": 1,
   "purchases": [
     {
       "type": 2,
       "title": "انرژی خریداری شده از بورس",
+      "column_total": null,
       "mid_usage": null,
       "peak_usage": null,
       "low_usage": null,

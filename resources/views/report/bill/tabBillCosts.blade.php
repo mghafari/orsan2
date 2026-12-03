@@ -58,6 +58,13 @@
                                 </td>
                             </tr>
 
+                            @if($bill->transitDebt() != 0)
+                                <tr class="border-bottom">
+                                    <td class="py-2 text-muted fw-semibold">بدهی ترانزیت</td>
+                                    <td class="py-2 text-end fw-bold" dir="ltr">{{ to_fa($bill->transitDebt()) }} <span class="fs-12 fw-normal text-muted">ریال</span></td>
+                                </tr>
+                            @endif
+
                             @php $transitAdj = (float) ($bill->transit?->adjustment() ?? 0); @endphp
                             @if($transitAdj != 0)
                                 <tr class="border-bottom">

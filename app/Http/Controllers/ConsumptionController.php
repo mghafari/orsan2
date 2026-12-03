@@ -70,6 +70,7 @@ class ConsumptionController extends Controller
             'apply_abuse_penalty'    => 1,
             'debt'                   => 0,
             'adjustment'             => 0,
+            'transit_debt'           => 0,
             'transit_adjustment'     => 0,
         ]);
 
@@ -218,6 +219,7 @@ class ConsumptionController extends Controller
                 'debt'                   => $clean($request->debt),
                 'adjustment'             => $clean($request->adjustment),
                 'adjustment_type'        => $request->adjustment_type ?? 1,
+                'transit_debt'           => $clean($request->transit_debt ?? 0),
                 'transit_adjustment'     => $clean($request->transit_adjustment ?? 0),
                 'apply_abuse_penalty'    => $request->boolean('apply_abuse_penalty', true),
             ];
@@ -326,6 +328,7 @@ class ConsumptionController extends Controller
                 'debt'                   => $clean($request->debt),
                 'adjustment'             => $clean($request->adjustment),
                 'adjustment_type'        => $request->has('adjustment_type') ? 1 : 0,
+                'transit_debt'           => $clean($request->transit_debt ?? $consumption->transit_debt ?? 0),
                 'transit_adjustment'     => $clean($request->transit_adjustment ?? 0),
                 'apply_abuse_penalty'    => $request->boolean('apply_abuse_penalty'),
             ]);
@@ -544,7 +547,8 @@ class ConsumptionController extends Controller
                     'unused_deduction'      => 'بستانکاری بازخرید عدم مصرف',
                     'tax'                   => 'مالیات بر ارزش افزوده تجمیعی (۱۰٪)',
                     'charge'                => 'عوارض برق تجمیعی (۱۰٪)',
-                    'debt'                  => 'بدهی قبلی کل',
+                    'debt'                  => 'بدهی قبلی انرژی یا مانده تفکیک‌نشده',
+                    'transit_debt'          => 'بدهی / بستانکاری قبلی ترانزیت',
                     'adjustment'            => 'تعدیلات صورتحساب انرژی',
                     'transit_adjustment'    => 'تعدیلات ترانزیت در قبض واحد',
                     'current_total'         => 'صورتحساب دوره جاری',

@@ -126,7 +126,7 @@ class BillCalculator
 
         // در حالت صورتحساب یکجا، تعدیلات ترانزیت نیز در جمع کل قبض لحاظ می‌گردد
         if ($this->isUnifiedBill()) {
-            $total += (float) $this->transit()->adjustment();
+            $total += (float) $this->transit()->adjustment() + (float) ($this->consum->transit_debt ?? 0);
         }
 
         return $total;

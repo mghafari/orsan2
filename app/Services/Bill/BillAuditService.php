@@ -169,11 +169,15 @@ class BillAuditService
         $items = collect([
             $this->buildItem('بهای انرژی شبکه (نیابت)',      $getVal('energy_price', 'niabat'), (float) $bill->niabatPrice),
             $this->buildItem('مابه‌التفاوت اجرای مقررات',     $getVal('difference_price'),       (float) $bill->differencePrice),
-            $this->buildItem('ماده ۱۶ قانون جهش (تجدیدپذیر)', $offRenewable,                     (float) $bill->renewablePrice),
             $this->buildItem('سوخت نیروگاهی (تبصره ۱۴)',      $getVal('fuel_price'),             (float) $bill->powerPlantFuelPrice),
         ]);
 
+        if ($itemsMap->hasAny(['renewable_price', 'made16_price', 'made16', 'green_price'])) {
+            $items->splice(2, 0, [$this->buildItem('ماده ۱۶ قانون جهش (تجدیدپذیر)', $offRenewable, (float) $bill->renewablePrice)]);
+        }
+
         if ($isUnified) {
+            $items->push($this->buildItem('بدهی ترانزیت', $getVal('transit_debt'), $bill->transitDebt()));
             $offTransitCost  = $getVal('transit_cost', 'transit_base_price', 'transit_amount');
             $calcTransitBase = $bill->transit ? (float) $bill->transit->price() : (float) $bill->transitPrice;
             $items->push($this->buildItem('هزینه ترانزیت مندرج در فاکتور', $offTransitCost, $calcTransitBase));
@@ -226,16 +230,14 @@ class BillAuditService
         $calcTransitBase = $transitObj ? (float) $transitObj->price() : (float) $bill->transitPrice;
         $calcTransitTax  = $transitObj ? (float) $transitObj->tax() : (float) $bill->transitTax();
         $calcTransitRate = $transitObj ? (float) $transitObj->rate() : (float) ($bill->rate?->rate['transit_rate'] ?? 841932);
-        $baseTransitSum  = $transitObj ? (float) $transitObj->totalPrice() : (float) $bill->transitTotalPrice();
+        $calcTransitTotal = $bill->transitTotalPrice();
 
         if (!$officialBill || $officialBill->items->isEmpty()) {
-            $calcWithDebt = $baseTransitSum + (float) $bill->transitDebt();
-
             return [
                 'has_bill'           => false,
                 'bill_number'        => null,
                 'official_payable'   => 0.0,
-                'calculated_payable' => $calcWithDebt,
+                'calculated_payable' => $calcTransitTotal,
                 'discrepancy'        => 0.0,
                 'is_audited'         => false,
                 'items'              => collect(),
@@ -251,15 +253,11 @@ class BillAuditService
         $offTransitDebt = $getVal('transit_debt', 'debt', 'previous_debt');
         $offPayable     = $getVal('transit_total_payable', 'total_payable') ?: (float) $officialBill->total_amount;
 
-        // لحاظ کردن بدهی قبلی ترانزیت (از رکورد مصرف یا اقلام رسمی ترانزیت) بدون دوباره‌شماری
-        $billTransitDebt  = (float) $bill->transitDebt();
-        $effectiveDebt    = ($billTransitDebt != 0.0) ? $billTransitDebt : $offTransitDebt;
-        $calcTransitTotal = $baseTransitSum + $effectiveDebt;
-
         $items = collect([
             $this->buildItem('نرخ تعرفه ترانزیت',          $offRate,    $calcTransitRate, unit: 'ریال/kW'),
             $this->buildItem('هزینه ترانزیت خالص',         $offBase,    $calcTransitBase),
             $this->buildItem('مالیات ارزش افزوده (۱۰٪)',   $offTax,     $calcTransitTax),
+            $this->buildItem('بدهی ترانزیت',                   $offTransitDebt, $bill->transitDebt()),
             $this->buildItem('مبلغ کل قابل پرداخت ترانزیت', $offPayable, $calcTransitTotal, isGrand: true),
         ]);
 
@@ -290,15 +288,11 @@ class BillAuditService
             ?? request('consumption_id');
 
         if ($consumptionId && is_numeric($consumptionId)) {
-            $found = OfficialBill::with('items')
+            return OfficialBill::with('items')
                 ->where('consumption_id', (int) $consumptionId)
                 ->whereIn('bill_type', $typesToSearch)
                 ->latest('id')
                 ->first();
-
-            if ($found) {
-                return $found;
-            }
         }
 
         $customerId = $bill->customer?->id

@@ -549,6 +549,10 @@
                                     <label class="form-label fs-12 mb-1">تعدیلات صورتحساب انرژی (ریال)</label>
                                     <input type="text" inputmode="decimal" name="adjustment" class="form-control number-format" value="{{ old('adjustment', $consumption->adjustment ?? 0) }}" dir="ltr">
                                 </div>
+                                <div class="col-md-3 col-sm-6">
+                                    <label for="transit_debt" class="form-label fs-12 mb-1">بدهی ترانزیت (ریال)</label>
+                                    <input type="text" inputmode="decimal" id="transit_debt" name="transit_debt" class="form-control number-format" value="{{ old('transit_debt', $consumption->transit_debt ?? 0) }}" dir="ltr">
+                                </div>
                                 <div class="col-md-3 col-sm-6 transit-only-section">
                                     <label class="form-label fs-12 mb-1">تعدیلات فاکتور ترانزیت (ریال)</label>
                                     <input type="text" inputmode="decimal" name="transit_adjustment" class="form-control number-format" value="{{ old('transit_adjustment', $consumption->transit_adjustment ?? 0) }}" dir="ltr">
@@ -785,6 +789,7 @@
         ];
 
         const officialUnifiedFields = [
+            { key: 'transit_debt',       label: 'بدهی / بستانکاری قبلی ترانزیت' },
             { key: 'energy_price',       label: 'بهای انرژی تامین شده شبکه (نیابت)' },
             { key: 'difference_price',   label: 'مابه‌التفاوت اجرای مقررات' },
             { key: 'renewable_price',    label: 'ماده ۱۶ جهش تولید (تجدیدپذیر)' },
@@ -1011,7 +1016,7 @@
                 let key = $(this).data('key');
                 if (key) {
                     let val = removeCommas($(this).val());
-                    energyData[key] = val !== '' ? (parseFloat(val) || 0) : 0;
+                    energyData[key] = val !== '' ? (parseFloat(val) || 0) : (key === 'renewable_price' ? null : 0);
                 }
             });
             window.officialEnergyPayload = energyData;
@@ -1044,7 +1049,7 @@
             let html = '';
 
             fields.forEach(item => {
-                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : '0';
+                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : (item.key === 'renewable_price' ? '' : '0');
                 let borderClass = item.highlight ? 'border-success bg-success-subtle fw-bold text-success' : 'border-light-subtle';
 
                 html += `
@@ -1709,6 +1714,8 @@
                             ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
                             let fin = Object.assign({}, extracted.official_financials || {}, extracted);
 
+                            fin.renewable_price = extracted.official_financials?.renewable_price ?? extracted.renewable_price ?? null;
+
                             // نرمال‌سازی و ثبت بدهکار / بستانکاری قبلی صورتحساب انرژی
                             let rawDebt   = fin.debt ?? extracted.debt ?? extracted.previous_debt ?? extracted.energy_debt ?? 0;
                             let cleanDebt = parseFloat(removeCommas(rawDebt)) || 0;
@@ -1717,6 +1724,10 @@
                             let rawEnergyAdj   = fin.adjustment ?? extracted.adjustment ?? 0;
                             let cleanEnergyAdj = parseFloat(removeCommas(rawEnergyAdj)) || 0;
                             fin.adjustment     = cleanEnergyAdj;
+
+                            if (currentStruct === 2) {
+                                $('#transit_debt').val(addCommas(fin.transit_debt ?? 0));
+                            }
 
                             window.officialEnergyPayload = fin;
                             ensureHiddenInput('official_energy_data', JSON.stringify(fin));
@@ -1758,7 +1769,7 @@
                                 Swal.fire({
                                     icon: 'success',
                                     title: currentStruct === 2 ? 'استخراج هوشمند صورتحساب انرژی و ترانزیت انجام شد' : 'استخراج هوشمند صورتحساب انرژی انجام شد',
-                                    text: 'ارقام کنتور، بدهکار قبلی، اقلام مالی و ردیف‌های خرید استخراج و در فرم به‌روزرسانی شدند.',
+                                    text: response.quality_warnings?.length ? response.quality_warnings.join('\n') : 'ارقام کنتور، اقلام مالی و خریدها در فرم به‌روزرسانی شدند.',
                                     confirmButtonText: 'تایید',
                                     confirmButtonColor: '#143d2b'
                                 });
@@ -1766,6 +1777,10 @@
                         } else {
                             ensureHiddenInput('temp_transit_bill_file', response.temp_file_path || '');
                             let td = Object.assign({}, extracted.transit_data || {}, extracted.official_financials || {}, extracted);
+
+                            if (td.transit_debt != null) {
+                                $('#transit_debt').val(addCommas(td.transit_debt));
+                            }
 
                             let rawAdj = td.transit_adjustment ?? td.adjustment ?? td.transit_adjustments ?? 0;
                             let cleanAdj = parseFloat(removeCommas(rawAdj)) || 0;
@@ -1955,7 +1970,7 @@
             });
 
             $(document).on('input', '.number-format', function() {
-                let val = $(this).val();
+                let val = faToEn($(this).val());
                 let isNeg = val.trim().startsWith('-') || val.trim().startsWith('−');
                 let raw = val.replace(/[^0-9.]/g, '');
                 let dotCount = (raw.match(/\./g) || []).length;

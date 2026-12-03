@@ -62,11 +62,11 @@ class BillResult
     }
 
     /**
-     * کل بهای پرداختی ترانزیت (خالص + مالیات + تعدیلات)
+     * کل بهای پرداختی ترانزیت (خالص + مالیات + تعدیلات + بدهی قبلی ترانزیت)
      */
     public function transitTotalPrice(): float
     {
-        return $this->transit ? $this->transit->totalPrice() : $this->transitPrice;
+        return $this->transit ? $this->transit->totalPrice() : $this->transitPrice + $this->transitDebt();
     }
 
     /**
@@ -122,7 +122,8 @@ class BillResult
     {
         $total = $this->currentPeriodTotal()
             + $this->debt
-            + $this->article3Arrears();
+            + $this->article3Arrears()
+            + ($this->isUnifiedBill() ? $this->transitDebt() : 0.0);
 
         return (float) $total;
     }
@@ -298,6 +299,7 @@ class BillResult
             'abonman'             => round($this->abonmanPrice),
             'transit'             => round($this->transitPrice),
             'transit_tax'         => round($this->transitTax()),
+            'transit_debt'        => round($this->transitDebt()),
             'transit_adjustment'  => round($this->transitAdjustment()),
             'transit_with_tax'    => round($this->transitPriceWithTax()),
             'transit_total'       => round($this->transitTotalPrice()),

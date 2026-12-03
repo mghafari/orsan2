@@ -77,11 +77,11 @@ class TransitCalculator
     }
 
     /**
-     * کل مبلغ قابل پرداخت فاکتور ترانزیت (خالص + مالیات + تعدیلات)
+     * کل مبلغ قابل پرداخت فاکتور ترانزیت (خالص + مالیات + تعدیلات + بدهی قبلی ترانزیت)
      */
     public function totalPrice(): float
     {
-        return (float) ($this->price() + $this->tax() + $this->adjustment());
+        return (float) ($this->price() + $this->tax() + $this->adjustment() + ($this->consumption->transit_debt ?? 0));
     }
 
     /**

@@ -24,6 +24,8 @@ class ConsumData
         public readonly bool $apply_abuse_penalty = true,
         public readonly int $billing_structure_type = self::BILLING_SEPARATE,
         public readonly int $days_count = 30,
+        public readonly float $transit_debt = 0,
+        public readonly ?int $id = null,
     ) {}
 
     /**
@@ -128,6 +130,8 @@ class ConsumData
             adjustment_type:        (int)   ($model->adjustment_type ?? 0),
             adjustment:             (float) ($model->adjustment ?? 0),
             transit_adjustment:     (float) ($model->transit_adjustment ?? 0),
+            id:                     $model->getKey(),
+            transit_debt:           (float) ($model->transit_debt ?? 0),
             debt:                   (float) ($model->debt ?? 0),
             apply_abuse_penalty:    (bool)  ($model->apply_abuse_penalty ?? true),
             billing_structure_type: (int)   $billingStructure,
@@ -151,6 +155,7 @@ class ConsumData
             adjustment_type:        (int)   ($array['adjustment_type'] ?? 0),
             adjustment:             (float) ($array['adjustment'] ?? 0),
             transit_adjustment:     (float) ($array['transit_adjustment'] ?? 0),
+            transit_debt:           (float) ($array['transit_debt'] ?? 0),
             debt:                   (float) ($array['debt'] ?? 0),
             apply_abuse_penalty:    (bool)  ($array['apply_abuse_penalty'] ?? true),
             billing_structure_type: (int)   ($array['billing_structure_type'] ?? self::BILLING_SEPARATE),
@@ -172,6 +177,7 @@ class ConsumData
             'adjustment_type'        => $this->adjustment_type,
             'adjustment'             => $this->adjustment,
             'transit_adjustment'     => $this->transit_adjustment,
+            'transit_debt'           => $this->transit_debt,
             'debt'                   => $this->debt,
             'apply_abuse_penalty'    => $this->apply_abuse_penalty,
             'billing_structure_type' => $this->billing_structure_type,

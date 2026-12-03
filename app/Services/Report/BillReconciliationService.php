@@ -66,6 +66,13 @@ class BillReconciliationService
                 'calculated' => (float) $calculatedBill->transitPrice,
                 'official'   => (float) ($officialTransit['transit_base_price'] ?? 0),
             ],
+            'transit_debt' => [
+                'title'      => 'بدهی ترانزیت',
+                'calculated' => $calculatedBill->transitDebt(),
+                'official'   => (float) ($calculatedBill->isUnifiedBill()
+                    ? ($officialEnergy['transit_debt'] ?? 0)
+                    : ($officialTransit['transit_debt'] ?? $officialTransit['debt'] ?? 0)),
+            ],
             'total_payable' => [
                 'title'      => 'مبلغ کل قابل پرداخت صورتحساب',
                 'calculated' => (float) $calculatedBill->totalPrice(),
@@ -100,7 +107,7 @@ class BillReconciliationService
         return [
             'rows'              => $reconciliation,
             'total_discrepancy' => $totalDiscrepancy,
-            'has_official_data' => !empty($officialEnergy),
+            'has_official_data' => !empty($officialEnergy) || !empty($officialTransit),
             'energy_file_url'   => $consumption->energy_bill_file ? asset('storage/' . $consumption->energy_bill_file) : null,
             'transit_file_url'  => $consumption->transit_bill_file ? asset('storage/' . $consumption->transit_bill_file) : null,
         ];
