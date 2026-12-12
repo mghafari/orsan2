@@ -206,6 +206,7 @@ class BillAuditService
         }
 
         // مبلغ نهایی قابل پرداخت
+        $items = $items->concat($this->extraItemRows($bill, $itemsMap, $isUnified ? 'unified' : 'energy'));
         $items->push($this->buildItem(
             $isUnified ? 'مبلغ نهایی قابل پرداخت قبض واحد' : 'مبلغ نهایی قابل پرداخت',
             $offPayable,
@@ -258,8 +259,9 @@ class BillAuditService
             $this->buildItem('هزینه ترانزیت خالص',         $offBase,    $calcTransitBase),
             $this->buildItem('مالیات ارزش افزوده (۱۰٪)',   $offTax,     $calcTransitTax),
             $this->buildItem('بدهی ترانزیت',                   $offTransitDebt, $bill->transitDebt()),
-            $this->buildItem('مبلغ کل قابل پرداخت ترانزیت', $offPayable, $calcTransitTotal, isGrand: true),
         ]);
+        $items = $items->concat($this->extraItemRows($bill, $itemsMap, 'transit'));
+        $items->push($this->buildItem('مبلغ کل قابل پرداخت ترانزیت', $offPayable, $calcTransitTotal, isGrand: true));
 
         $discrepancy = abs($offPayable - $calcTransitTotal);
         $percentDiff = ($offPayable > 0) ? ($discrepancy / $offPayable) * 100 : 0.0;
@@ -349,6 +351,25 @@ class BillAuditService
             }
         }
         return 0.0;
+    }
+
+    private function extraItemRows(BillResult $bill, Collection $official, string $type): array
+    {
+        $rows = [];
+        foreach ($bill->consum->extra_items ?? [] as $item) {
+            if ($item['bill_type'] !== $type) {
+                continue;
+            }
+            $amount = $item['amount'];
+            $source = $official->get($item['source_key'] ?? '');
+            $row = $this->buildItem('قلم موردی · '.$item['title'], $source?->amount ?? 0, $amount);
+            if (!$source) {
+                $row = array_merge($row, ['official' => null, 'diff' => null, 'percent_diff' => null,
+                    'status' => 'manual', 'status_label' => 'ثبت دستی', 'is_matched' => false]);
+            }
+            $rows[] = $row;
+        }
+        return $rows;
     }
 
     protected function buildItem(

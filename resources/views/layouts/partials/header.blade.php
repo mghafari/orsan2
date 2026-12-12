@@ -8,6 +8,7 @@
         </div>
 
         <ul class="header-content-right">
+            <li class="d-flex align-items-center"><button type="button" data-install-orsan hidden class="btn btn-outline-primary btn-sm">نصب برنامه اُرسان</button></li>
             <!-- دارک مود -->
             <li class="header-element header-theme-mode">
                 <a href="javascript:void(0);" class="header-link layout-setting">

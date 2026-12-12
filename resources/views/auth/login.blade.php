@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+    @include('layouts.partials.pwa')
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -161,16 +162,6 @@
             align-items: center;
         }
 
-        .dev-code-box {
-            background: #fffbeb;
-            border: 1px dashed #f59e0b;
-            color: #92400e;
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-size: 12px;
-            text-align: center;
-            margin-top: 10px;
-        }
     </style>
 </head>
 <body>
@@ -229,10 +220,6 @@
                 <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" data-index="4">
             </div>
 
-            <div id="dev-code-alert" class="dev-code-box d-none">
-                کد تست محیط لوکال: <strong id="dev-code-val" class="fs-14"></strong>
-            </div>
-
             <div class="d-flex justify-content-between align-items-center my-3 fs-12">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="remember" checked>
@@ -252,6 +239,7 @@
                 <span class="spinner-border spinner-border-sm d-none" role="status"></span>
             </button>
         </form>
+        <button type="button" data-install-orsan hidden class="btn btn-outline-primary btn-sm">نصب برنامه اُرسان</button>
 
     </div>
 </div>
@@ -283,8 +271,6 @@
         const countdownEl   = document.getElementById('countdown');
         const timerWrapper  = document.getElementById('timer-wrapper');
         const resendBtn     = document.getElementById('btn-resend-otp');
-        const devCodeAlert  = document.getElementById('dev-code-alert');
-        const devCodeVal    = document.getElementById('dev-code-val');
 
         let verifiedMobile = '';
         let timerInterval  = null;
@@ -348,12 +334,6 @@
                 displayMobile.textContent = verifiedMobile;
                 toastr.success(data.message);
 
-                // نمایش کد در محیط لوکال برای تست سریع
-                if (data.dev_code) {
-                    devCodeAlert.classList.remove('d-none');
-                    devCodeVal.textContent = data.dev_code;
-                }
-
                 stepMobile.classList.add('d-none');
                 stepOtp.classList.remove('d-none');
                 digitInputs.forEach(inp => inp.value = '');
@@ -381,7 +361,6 @@
         // بازگشت برای اصلاح شماره موبایل
         document.getElementById('btn-edit-mobile').addEventListener('click', function () {
             clearInterval(timerInterval);
-            devCodeAlert.classList.add('d-none');
             stepOtp.classList.add('d-none');
             stepMobile.classList.remove('d-none');
             mobileInput.focus();

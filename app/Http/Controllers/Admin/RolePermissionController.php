@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class RolePermissionController extends Controller
 {
@@ -35,7 +36,7 @@ class RolePermissionController extends Controller
 
         $data = $request->validate([
             'permissions'   => ['nullable', 'array'],
-            'permissions.*' => ['exists:permissions,id'],
+            'permissions.*' => [Rule::exists('permissions', 'id')->whereNot('name', 'login_attempts.view')],
         ]);
 
         $this->permissionManager->syncRolePermissions($role, $data['permissions'] ?? []);

@@ -70,7 +70,7 @@ class PurchasesProfitSheet implements FromArray, WithTitle, ShouldAutoSize, With
             'جمع کل خرید (kWh)',
             'مصرف‌شده (kWh)',
             'درصد جذب (%)',
-            'مصرف‌نشده (kWh)',
+            'میزان بازخرید (kWh)',
             'نرخ بازخرید (ریال)',
             'مبلغ بازخرید (ریال)',
         ]);
@@ -78,7 +78,7 @@ class PurchasesProfitSheet implements FromArray, WithTitle, ShouldAutoSize, With
 
         $rows = [
             ['گزارش جامع تراز خریدهای بورس و دوجانبه، بسته‌های خرید دوره، ماده ۱۶ و تحلیل سودآوری'],
-            ['۱. جدول جامع خریدهای انرژی و بازخرید انرژی مصرف‌نشده به تفکیک بازه‌ها'],
+            ['۱. جدول جامع خریدهای انرژی و میزان بازخرید به تفکیک بازه‌ها'],
             $header1,
         ];
         $this->balanceHeader = count($rows);

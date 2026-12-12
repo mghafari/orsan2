@@ -80,6 +80,11 @@ class Consumption extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    public function extraItems(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ConsumptionExtraItem::class);
+    }
+
     public function period()
     {
         return $this->belongsTo(Period::class);

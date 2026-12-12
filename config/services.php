@@ -18,6 +18,19 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'otp_relay' => [
+        'url' => env('OTP_RELAY_URL'),
+        'secret' => env('OTP_RELAY_SECRET'),
+    ],
+
+    'ippanel' => [
+        'api_key' => env('IPPANEL_API_KEY'),
+        'base_url' => env('IPPANEL_BASE_URL', 'https://edge.ippanel.com/v1'),
+        'sender' => env('IPPANEL_SENDER', '+983000505'),
+        'otp_pattern' => env('IPPANEL_OTP_PATTERN'),
+        'otp_parameter' => env('IPPANEL_OTP_PARAMETER', 'code'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

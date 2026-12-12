@@ -31,7 +31,7 @@ class PeriodicReportService
         $query = Consumption::query()
             ->select('consumptions.*')
             ->join('periods', 'periods.id', '=', 'consumptions.period_id')
-            ->with(['purchases', 'period', 'customer'])
+            ->with(['purchases', 'period', 'customer', 'extraItems'])
             ->where('consumptions.customer_id', $customer->id);
 
         if ($fromPeriod) {

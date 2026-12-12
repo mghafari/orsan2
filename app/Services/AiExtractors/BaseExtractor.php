@@ -277,6 +277,7 @@ abstract class BaseExtractor implements BillExtractorInterface
                 'مصرف اوج‌بار' => $data['all_pik_use'] ?? $data['all_peak_use'] ?? null,
                 'مصرف کم‌بار' => $data['all_low_use'] ?? null,
                 'بدهی قبلی' => $data['debt'] ?? null,
+                'مالیات بر ارزش افزوده دوره جاری' => $data['official_financials']['tax'] ?? null,
                 'مبلغ جاری' => $data['official_financials']['current_total'] ?? null,
                 'مبلغ قابل پرداخت' => $data['official_financials']['total_payable'] ?? null,
             ];
@@ -303,6 +304,7 @@ abstract class BaseExtractor implements BillExtractorInterface
                 $td['transit_tax'] ?? null,
                 $td['transit_debt'] ?? null,
                 $td['transit_adjustment'] ?? null,
+                $data['transit_price_adjustment'] ?? 0,
             ];
             $payable = $td['transit_total_payable'] ?? null;
             if ($payable !== null && !in_array(null, $parts, true)) {
@@ -337,6 +339,28 @@ abstract class BaseExtractor implements BillExtractorInterface
      */
     protected function auditAndCrossCheckData(array $data, string $billType): array
     {
+        if ($billType !== 'transit') {
+            $fin = $data['official_financials'] ?? [];
+            $check = $data['current_vat_check'] ?? [];
+            $subtotal = $check['period_subtotal'] ?? null;
+            $printedVat = $check['printed_vat'] ?? null;
+            $otherAmounts = $check['other_amounts'] ?? null;
+            $total = $fin['current_total'] ?? null;
+            // Only confirm a printed VAT amount against a complete current-period summary.
+            if (is_numeric($subtotal) && is_numeric($total) && is_array($otherAmounts)
+                && count(array_filter($otherAmounts, 'is_numeric')) === count($otherAmounts)) {
+                $remainder = $total - $subtotal - array_sum($otherAmounts);
+                if (is_numeric($printedVat) && abs($remainder - $printedVat) <= 1) {
+                    $fin['tax'] = $printedVat;
+                } elseif (is_numeric($fin['tax'] ?? null) && abs($remainder - $fin['tax']) > 1) {
+                    $fin['tax'] = null;
+                }
+            }
+            if (array_key_exists('tax', $fin)) {
+                $data['official_financials']['tax'] = $data['tax'] = $fin['tax'];
+            }
+            unset($data['current_vat_check']);
+        }
         foreach (['energy_price', 'renewable_price'] as $field) {
             $check = $data[$field . '_check'] ?? [];
             $amounts = $check['amounts'] ?? null;
@@ -488,7 +512,7 @@ abstract class BaseExtractor implements BillExtractorInterface
 ۴. transit_base_price: بهای خالص ترانزیت قبل از مالیات.
 ۵. transit_tax: مالیات و عوارض ترانزیت (۱۰٪).
 ۶. transit_debt: بدهی قبلی ترانزیت (ریال، بستانکاری با علامت منفی).
-۷. transit_adjustment: مبالغ اصلاحیه یا تعدیلات ترانزیت (در صورت بستانکار بودن با علامت منفی).
+۷. transit_price_adjustment در سطح اصلی پاسخ: مبلغ چاپی ردیف «تعدیل بهای برق» یا «تعدیل بهای ترانزیت» برای ورود اطلاعات مصرف ترانزیت. transit_data.transit_adjustment: مبلغ ردیف جداگانه «تعدیلات» فاکتور. هر ردیف را با علامت خودش بخوانید. اگر فقط یکی چاپ شده است دیگری null است. «جمع تعدیلات» و «خالص تعدیل» منبع تعدیل بهای برق نیستند.
 ۸. transit_total_payable: مبلغ کل قابل پرداخت فاکتور ترانزیت (ریال).
 
 ساختار JSON الزامی خروجی:
@@ -498,6 +522,7 @@ abstract class BaseExtractor implements BillExtractorInterface
   "billing_structure_type": 1,
   "bill_type": "transit",
   "bill_identifier": "شناسه قبض یا شناسه پرداخت فاکتور",
+  "transit_price_adjustment": null,
   "year": null,
   "month": null,
   "transit_data": {
@@ -532,12 +557,18 @@ PROMPT;
 ۱. شناسه قبض (bill_identifier): دقیقاً عدد درج‌شده در کادر «شناسه قبض» در بالای قبض (مثلاً ۱۲۶۹۸۳۸۲۱۲۰۲۹).
 ۲. مصرف کل کنتور (Active Energy): ارقام all_mid_use، all_pik_use و all_low_use را منحصراً از سطر یا ستون «مصرف کل» بردارید.
 ۳. توان و دیماند: contract_power (قدرت قراردادی kW) و use_power (ماکزیمم دیماند مصرفی kW).
-۴. تعدیلات (adjustment): مبلغ ریالی تعدیلات صورتحساب انرژی (در صورت بستانکار بودن با علامت منفی).
+۴. دو ردیف مستقل را با علامت چاپ‌شده بخوانید:
+   - energy_price_adjustment برای ورود اطلاعات مصرف انرژی: مبلغ دقیق مقابل «تعدیل بهای برق» در اقلام دوره جاری (معمولاً پس از «بهای برق دوره»). در قبض واحد، transit_price_adjustment فقط مبلغ تعدیل بهای برق مربوط به ترانزیت است، اگر جداگانه چاپ شده باشد.
+   - adjustment برای اقلام رسمی قبض انرژی: مبلغ مقابل «تعدیلات» در خلاصه نهایی صورتحساب. transit_adjustment مخصوص «تعدیلات» رسمی ترانزیت است. مبلغ «جمع تعدیلات» یا «خالص تعدیل» را جای تعدیل بهای برق قرار ندهید. اگر یکی از ردیف‌ها غایب یا ناخوانا است همان فیلد را null بگذارید؛ صفر چاپی را 0 نگه دارید و هیچ مبلغی را بین این فیلدها کپی نکنید.
 ۵. خریدها (purchases): تنها منبع مقدار خرید، جدول تفکیک مصرف و خرید دوره جاری است. جدول را با مفهوم سربرگ، واحد kWh و بازه‌های مصرف پیدا کنید. شماره صفحه، ترتیب ستون‌ها، واژه‌بندی و افقی یا عمودی بودن جدول ثابت نیست. مقدار هر خرید را از تقاطع عنوان همان خرید و بازه مربوطه بردارید. در صورت نبود جدول یا نامشخص بودن عنوان، از قسمت‌های دیگر قبض عدد جایگزین نکنید و purchases را برای خرید احرازنشده خالی بگذارید.
 
 برای energy_price جمع ریالی ستون «بهای انرژی تأمین‌شده» یا عنوان هم‌معنی در همان جدول بازه‌های مصرف را بخوانید. اگر شناسایی نشد null برگردانید. برای کنترل مستقل، مبالغ ریالی ستون «بهای انرژی تأمین‌شده» در جدول بازه‌های مصرف و جمع چاپی همان ستون را در energy_price_check قرار دهید. فقط بازه‌های موجود را بیاورید. اگر جدول کامل خوانا نیست amounts را null بگذارید. مقادیر جدول معوقات ماده ۳، تعدیلات، سوابق، نرخ و کیلووات‌ساعت متعلق به این ستون نیستند.
 برای renewable_price مبلغ ریالی ردیف «مابه‌التفاوت ماده ۱۶ جهش تولید» را در اقلام مالی دوره بخوانید. برای کنترل مستقل، ارقام ستون «مبلغ ریال» بازه‌ها و جمع چاپی همان ستون در جدول تفصیلی ماده ۱۶ را در renewable_price_check بگذارید. اگر ردیف اصلی ناخواناست null بدهید. مقدار خرید، تولید یا مصرف بر حسب kWh را به جای مبلغ وارد نکنید.
-برای reactive_price از ردیف بهای انرژی راکتیو، برای tax و charge از مالیات و عوارض دوره جاری استفاده کنید. صفر چاپ‌شده را حفظ کنید.
+برای reactive_price از ردیف بهای انرژی راکتیو استفاده کنید. صفر چاپ‌شده را حفظ کنید.
+برای official_financials.tax و official_financials.charge ابتدا خلاصه اقلام مالی دوره جاری را با عنوان ردیف‌ها پیدا کنید. در قبضی که ردیف‌های «بهای برق دوره» و «بهای صورتحساب دوره جاری» دارد، مالیات و عوارض این دوره را بین این دو ردیف بخوانید. محل جدول در صفحه ممکن است تغییر کند.
+مبلغ ریالی روبه‌روی «مالیات بر ارزش افزوده» را در tax و مبلغ ریالی روبه‌روی «عوارض برق» را در charge قرار دهید. جدول‌های «معوقات ماده ۳ قانون مانع‌زدایی»، «تعدیلات» و سوابق دوره‌های گذشته را برای این دو فیلد کنار بگذارید، حتی اگر عنوان مالیات یا عوارض در آن‌ها تکرار شده باشد.
+برای current_vat_check کادر خلاصه دوره جاری را دوباره بخوانید. در period_subtotal مبلغ «بهای برق دوره» و در printed_vat مبلغ دقیق هم‌سطر «مالیات بر ارزش افزوده» در همان کادر را ثبت کنید. در other_amounts تمام مبالغ بین «بهای برق دوره» و «بهای صورتحساب دوره جاری» به جز خود مالیات را با علامت چاپ‌شده بیاورید (مانند تعدیل بهای برق، بیمه، جریمه، عوارض برق و وجه التزام). دو ردیف مرزی را وارد آرایه نکنید. اگر همه ردیف‌های این فاصله خوانا نیستند یا چنین کادری وجود ندارد، other_amounts را null بگذارید. current_total همان «بهای صورتحساب دوره جاری» است. هیچ مبلغی را از تفاضل جمع‌ها حدس نزنید.
+هر فیلد را مستقل بخوانید. صفر چاپ‌شده را 0 ثبت کنید. اگر ردیف همان قلم در خلاصه دوره جاری پیدا نشد یا مبلغش خوانا نبود، همان فیلد را null بگذارید. مبلغ را از روی درصد یا ردیف دیگری محاسبه نکنید.
 در purchases عنوان چاپی ستون را عیناً در title ثبت کنید. خرید سبز و خرید ماده ۱۶ یک قلم است. خرید تحت مالکیت و غیر تحت مالکیت ستون‌های مستقل‌اند. هر ستون را از سربرگ تا ارقام بازه‌ها دنبال کنید و جمع را با مجموع چاپی همان ستون کنترل کنید. مقدار خرید از جدول تفصیلی ماده ۱۶، سوابق، جدول دیماند بر حسب kW یا ستون تأمین شرکت برداشت نشود. برای هر خرید، مجموع چاپی همان ستون را در column_total بیاورید و اگر چاپ نشده null بگذارید.
 
 کدهای نوع قرارداد در purchases:
@@ -565,8 +596,11 @@ PROMPT;
   "transit_debt": null,
   "adjustment": null,
   "transit_adjustment": null,
+  "energy_price_adjustment": null,
+  "transit_price_adjustment": null,
   "renewable_price_check": {"amounts": null, "printed_total": null},
   "energy_price_check": {"amounts": null, "printed_total": null},
+  "current_vat_check": {"period_subtotal": null, "printed_vat": null, "other_amounts": null},
   "adjustment_type": 1,
   "purchases": [
     {

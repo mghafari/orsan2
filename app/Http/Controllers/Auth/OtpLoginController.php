@@ -44,13 +44,17 @@ class OtpLoginController extends Controller
                 'message'  => 'کد تایید ۵ رقمی به شماره موبایل شما پیامک شد.',
                 'mobile'   => $validated['mobile'],
                 'cooldown' => $result['cooldown'],
-                'dev_code' => $result['dev_code'], // فقط در محیط لوکال مقدار دارد
             ]);
         } catch (RuntimeException $e) {
-            return response()->json([
+            $payload = [
                 'success' => false,
                 'message' => $e->getMessage(),
-            ], 422);
+            ];
+            if ($request->attributes->has('ippanel_diagnostics')) {
+                $payload['gateway'] = $request->attributes->get('ippanel_diagnostics');
+            }
+
+            return response()->json($payload, 422);
         }
     }
 

@@ -2,6 +2,7 @@
 <html lang="fa" dir="rtl">
 
 <head>
+    @include('layouts.partials.pwa')
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

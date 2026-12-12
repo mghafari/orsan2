@@ -213,18 +213,12 @@ class BillNarrativeAnalyzer
         }
 
         // ۶. تحلیل نتیجه ممیزی اسناد رسمی (توانیر و برق منطقه‌ای)
-        $hasOfficialEnergy  = !empty($audit->items);
-        $hasOfficialTransit = !empty($audit->transitItems);
+        $auditItems = collect($audit->items ?? [])->concat($audit->transitItems ?? []);
 
-        if ($hasOfficialEnergy || $hasOfficialTransit) {
-            $energyMismatches  = collect($audit->items ?? [])->filter(fn($i) => ($i['status'] ?? '') !== 'matched');
-            $transitMismatches = collect($audit->transitItems ?? [])->filter(fn($i) => ($i['status'] ?? '') !== 'matched');
-            $totalMismatches   = $energyMismatches->count() + $transitMismatches->count();
+        if ($auditItems->isNotEmpty()) {
+            $mismatches = $auditItems->whereStrict('status', 'mismatch');
 
-            if ($totalMismatches > 0) {
-                $mismatchLabels = $energyMismatches->pluck('label')
-                    ->merge($transitMismatches->pluck('label'))
-                    ->implode('، ');
+            if ($mismatches->isNotEmpty()) {
 
                 $insights[] = [
                     'type'  => 'warning',
@@ -232,16 +226,16 @@ class BillNarrativeAnalyzer
                     'title' => 'مغایرت شناسایی‌شده در ممیزی صورتحساب رسمی',
                     'text'  => sprintf(
                         'در تطبیق قبض رسمی با محاسبات سیستم، در %s سرفصل (%s) اختلاف مشاهده شد. مستندسازی و ثبت درخواست اصلاح صورتحساب نزد شرکت توزیع/برق منطقه‌ای توصیه می‌شود.',
-                        $this->fa($totalMismatches),
-                        $mismatchLabels
+                        $this->fa($mismatches->count()),
+                        $mismatches->implode('label', '، ')
                     ),
                 ];
             } else {
                 $insights[] = [
                     'type'  => 'positive',
                     'icon'  => 'ri-check-double-line',
-                    'title' => 'تأیید کامل ممیزی صورتحساب‌های رسمی',
-                    'text'  => 'تمام ردیف‌های صورتحساب انرژی و فاکتور ترانزیت صادرشده با نرخ‌های مصوب و فرمول‌های محاسباتی سیستم انطباق کامل دارد.',
+                    'title' => 'نتیجه ممیزی صورتحساب رسمی',
+                    'text'  => 'در ردیف‌های بررسی‌شده مغایرتی شناسایی نشد.',
                 ];
             }
         }

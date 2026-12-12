@@ -103,6 +103,10 @@
                     </thead>
                     <tbody class="table-custom-body">
                     @forelse($audit->items as $row)
+                        @if($row['status'] === 'manual')
+                            @include('report.bill.manual-extra-audit-row')
+                            @continue
+                        @endif
                         @php
                             $diff = (float) $row['diff'];
                             $absDiff = abs($diff);
@@ -202,6 +206,10 @@
                         </thead>
                         <tbody class="table-custom-body">
                         @forelse($audit->transitItems as $row)
+                            @if($row['status'] === 'manual')
+                                @include('report.bill.manual-extra-audit-row')
+                                @continue
+                            @endif
                             @php
                                 $diff = (float) $row['diff'];
                                 $absDiff = abs($diff);

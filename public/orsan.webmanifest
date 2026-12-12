@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "کاوشگران انرژی اُرسان",
+  "short_name": "اُرسان",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#18344a",
+  "icons": [
+    {
+      "src": "orsan-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "orsan-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

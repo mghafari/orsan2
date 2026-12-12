@@ -121,6 +121,7 @@ class BillResult
     public function totalPrice(): float
     {
         $total = $this->currentPeriodTotal()
+            + ($this->consum instanceof \App\ValueObjects\ConsumData ? $this->consum->extraTotal($this->isUnifiedBill() ? 'unified' : 'energy') : 0)
             + $this->debt
             + $this->article3Arrears()
             + ($this->isUnifiedBill() ? $this->transitDebt() : 0.0);

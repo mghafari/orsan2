@@ -9,6 +9,8 @@ use App\Models\Period;
 use App\Models\Purchase;
 use App\Services\AiExtractors\BillExtractorManager;
 use App\Services\PeriodRateService;
+use Hekmatinasser\Verta\Verta;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -192,6 +194,8 @@ class ConsumptionController extends Controller
         $customerId = (int) $request->customer_id;
         $this->authorizeCustomerAccess($customerId);
 
+        $extraItems = $this->validatedExtraItems($request);
+
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
@@ -202,7 +206,12 @@ class ConsumptionController extends Controller
             $consumption = Consumption::withTrashed()
                 ->where('customer_id', $customerId)
                 ->where('period_id', $periodId)
+                ->lockForUpdate()
                 ->first();
+
+            if ($consumption?->is_locked) {
+                throw new \RuntimeException('این رکورد مصرف قفل شده است.');
+            }
 
             $consumptionData = [
                 'customer_id'            => $customerId,
@@ -236,6 +245,7 @@ class ConsumptionController extends Controller
             }
 
             // ۱. جابجایی فایل‌های پیوست صورتحساب‌ها
+            $this->syncExtraItems($consumption, $extraItems);
             $energyFilePath = $this->resolveAndStoreBillFile(
                 $request->file('manual_energy_file'),
                 $request->input('temp_energy_bill_file'),
@@ -306,6 +316,8 @@ class ConsumptionController extends Controller
         $customerId = (int) $request->customer_id;
         $this->authorizeCustomerAccess($customerId);
 
+        $extraItems = $this->validatedExtraItems($request);
+
         $clean = fn($val) => $this->cleanNumber($val);
 
         DB::beginTransaction();
@@ -368,6 +380,7 @@ class ConsumptionController extends Controller
             $this->syncPurchases($request, $consumption, $customerId, $periodId, $clean);
 
             // ۴. به‌روزرسانی داده‌های مالی
+            $this->syncExtraItems($consumption, $extraItems);
             $this->syncOfficialBillsData($request, $consumption, $structureType);
 
             DB::commit();
@@ -385,9 +398,81 @@ class ConsumptionController extends Controller
         }
     }
 
-    /**
-     * همگام‌سازی اسناد رسمی بر مبنای ساختار قبض (مجزا یا واحد)
-     */
+    private function validatedExtraItems(Request $request): ?array
+    {
+        if (!$request->hasAny(['extra_items_present', 'extra_items'])) {
+            return null;
+        }
+        $types = $request->integer('billing_structure_type') === 2 ? 'unified' : 'energy,transit';
+        $data = $request->validate([
+            'extra_items' => ['sometimes', 'array'],
+            'extra_items.*' => ['array'],
+            'extra_items.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
+            'extra_items.*.bill_type' => ['required', 'in:'.$types],
+            'extra_items.*.title' => ['required', 'string', 'max:255'],
+            'extra_items.*.direction' => ['required', 'in:add,subtract'],
+            'extra_items.*.amount' => ['required', 'string', 'max:32'],
+            'extra_items.*.source_key' => ['nullable', 'in:adjustment,transit_adjustment'],
+        ], [
+            'extra_items.*.bill_type.*' => 'برای هر قلم، قبض مقصد را انتخاب کنید.',
+            'extra_items.*.title.required' => 'عنوان قلم موردی را وارد کنید.',
+        ]);
+        $items = [];
+        $sources = [];
+        foreach ($data['extra_items'] ?? [] as $i => $row) {
+            $digits = Verta::faToEnNumbers(Verta::arToEnNumbers($row['amount']));
+            $digits = str_replace([',', '٬'], '', $digits);
+            if (!preg_match('/^[0-9]{1,18}$/D', $digits) || (int) $digits === 0) {
+                throw ValidationException::withMessages(["extra_items.$i.amount" => 'مبلغ قلم باید عدد صحیح و مثبت به ریال باشد.']);
+            }
+            $source = $row['source_key'] ?? null;
+            if ($source !== null) {
+                $key = $row['bill_type'].'.'.$source;
+                if (isset($sources[$key]) || ($row['bill_type'] === 'energy' && $source !== 'adjustment')
+                    || ($row['bill_type'] === 'transit' && $source !== 'transit_adjustment')) {
+                    throw ValidationException::withMessages(["extra_items.$i.source_key" => 'ردیف رسمی تکراری است یا به قبض دیگری تعلق دارد.']);
+                }
+                $sources[$key] = true;
+            }
+            $items[] = [
+                'id' => $row['id'] ?? null,
+                'title' => $row['title'], 'bill_type' => $row['bill_type'], 'source_key' => $source,
+                'amount' => ($row['direction'] === 'subtract' ? -1 : 1) * (int) $digits,
+            ];
+        }
+        return $items;
+    }
+
+    private function syncExtraItems(Consumption $consumption, ?array $items): void
+    {
+        if ($items === null) {
+            $types = (int) $consumption->billing_structure_type === 2 ? ['unified'] : ['energy', 'transit'];
+            if ($consumption->extraItems()->whereNotIn('bill_type', $types)->exists()) {
+                throw new \RuntimeException('برای تغییر ساختار قبض، مقصد اقلام موردی قبلی را مشخص کنید.');
+            }
+            return;
+        }
+        $existing = $consumption->extraItems()->lockForUpdate()->get()->keyBy('id');
+        $keep = array_filter(array_column($items, 'id'));
+        if (array_diff($keep, $existing->keys()->all())) {
+            throw new \RuntimeException('ردیف موردی متعلق به این مصرف نیست یا قبلاً حذف شده است.');
+        }
+        $consumption->extraItems()->whereNotIn('id', $keep)->delete();
+        // Release changed source links before assigning them to another row in this transaction.
+        foreach ($items as $item) {
+            $saved = $existing->get($item['id']);
+            if ($saved && $saved->source_key !== null
+                && ($saved->source_key !== $item['source_key'] || $saved->bill_type !== $item['bill_type'])) {
+                $saved->update(['source_key' => null]);
+            }
+        }
+        foreach ($items as $item) {
+            $record = $existing->get($item['id']) ?? $consumption->extraItems()->make();
+            unset($item['id']);
+            $record->fill($item)->save();
+        }
+    }
+
     protected function syncOfficialBillsData(Request $request, Consumption $consumption, int $structureType): void
     {
         if ($structureType === 2) {

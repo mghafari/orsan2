@@ -274,11 +274,6 @@
                                             صدور و مشاهده صورتحساب
                                         </a>
                                     </li>
-                                    <li class="slide">
-                                        <a href="{{ route('reports.consum') }}" class="side-menu__item {{ request()->routeIs('reports.consum') ? 'active' : '' }}">
-                                            روند و مقایسه مصرف
-                                        </a>
-                                    </li>
                                 @endcan
                                 @can('reports.periodic')
                                     <li class="slide">
@@ -325,6 +320,15 @@
             <!-- دسته بندی: مدیریت سیستم و دسترسی‌ها -->
                 @canany(['users.manage', 'roles.manage', 'packages.manage'])
                     <li class="slide__category"><span class="category-name">مدیریت سیستم و دسترسی‌ها</span></li>
+
+                    @role('super_admin')
+                        <li class="slide">
+                            <a href="{{ route('admin.login-attempts.index') }}" class="side-menu__item {{ request()->routeIs('admin.login-attempts.index') ? 'active' : '' }}">
+                                <i class="ri-login-box-line side-menu__icon fs-18"></i>
+                                <span class="side-menu__label">گزارش ورود کاربران</span>
+                            </a>
+                        </li>
+                    @endrole
 
                     @can('users.manage')
                         <li class="slide">

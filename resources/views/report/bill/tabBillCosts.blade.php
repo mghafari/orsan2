@@ -75,6 +75,9 @@
                                 </tr>
                             @endif
 
+                            @foreach(collect($bill->consum->extra_items ?? [])->where('bill_type', 'transit') as $extra)
+                                <tr><td>{{ $extra['title'] }}</td><td class="text-end" dir="ltr">{{ to_fa($extra['amount']) }} ریال</td></tr>
+                            @endforeach
                             <tr class="bg-light rounded">
                                 <td class="py-2 ps-2 fw-bolder text-dark fs-15">مجموع کل قابل پرداخت ترانزیت:</td>
                                 <td class="py-2 pe-2 text-end fw-bolder text-primary fs-17">
@@ -177,6 +180,9 @@
                             </li>
                         @endif
 
+                        @foreach(collect($bill->consum->extra_items ?? [])->where('bill_type', $bill->isUnifiedBill() ? 'unified' : 'energy') as $extra)
+                            <li class="list-group-item d-flex justify-content-between"><span>{{ $extra['title'] }}</span><bdi>{{ to_fa($extra['amount']) }}</bdi></li>
+                        @endforeach
                         <li class="list-group-item d-flex justify-content-between align-items-center px-0 py-2 border-0 border-top mt-2 pt-2">
                             <span class="fw-bolder text-dark fs-16">مبلغ کل قابل پرداخت:</span>
                             <span class="fw-bolder fs-20 text-success">

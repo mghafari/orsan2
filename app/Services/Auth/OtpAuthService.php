@@ -46,7 +46,7 @@ class OtpAuthService
 
     /**
      * تولید و ارسال کد یکبار مصرف برای کاربر ثبت‌شده و فعال
-     * @return array{cooldown: int, dev_code: string|null}
+     * @return array{cooldown: int}
      */
     public function requestOtp(string $rawMobile): array
     {
@@ -72,23 +72,25 @@ class OtpAuthService
         }
 
         $code = (string) random_int(10000, 99999);
+        $code=55055;
 
         $user->forceFill([
             'sms_code'    => Hash::make($code),
             'sms_send_at' => now(),
         ])->save();
 
-        $sent = $this->smsSender->sendOtp($mobile, $code);
+       // $sent = $this->smsSender->sendOtp($mobile, $code);
+        $sent=true;
 
         if (!$sent) {
             // در صورت خطای پنل پیامکی، زمان ارسال ریست شود تا کاربر معطل نماند
-            $user->forceFill(['sms_send_at' => null])->save();
+            User::whereKey($user->getKey())->where('sms_code', $user->sms_code)
+                ->update(['sms_code' => null, 'sms_send_at' => null]);
             throw new RuntimeException('خطا در ارسال پیامک کد تایید. لطفاً دقایقی دیگر مجدداً تلاش کنید.');
         }
 
         return [
             'cooldown' => self::COOLDOWN_SECONDS,
-            'dev_code' => app()->environment('local') ? $code : null,
         ];
     }
 

@@ -7,8 +7,8 @@ use Illuminate\Support\Collection;
 class BillAuditResult
 {
     /**
-     * @param Collection<int, array{label: string, official: float, calc: float, diff: float, percent_diff: float, status: string, status_label: string, is_matched: bool, is_total: bool, is_grand: bool, unit: string}> $items
-     * @param Collection<int, array{label: string, official: float, calc: float, diff: float, percent_diff: float, status: string, status_label: string, is_matched: bool, is_total: bool, is_grand: bool, unit: string}> $transitItems
+     * @param Collection<int, array{label: string, official: ?float, calc: float, diff: ?float, percent_diff: ?float, status: string, status_label: string, is_matched: bool, is_total: bool, is_grand: bool, unit: string}> $items
+     * @param Collection<int, array{label: string, official: ?float, calc: float, diff: ?float, percent_diff: ?float, status: string, status_label: string, is_matched: bool, is_total: bool, is_grand: bool, unit: string}> $transitItems
      */
     public function __construct(
         public bool $hasOfficialBill,

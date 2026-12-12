@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\PackageController;
+use App\Http\Controllers\Admin\LoginAttemptController;
+use App\Http\Middleware\RecordLoginAttempt;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\OtpLoginController;
@@ -121,6 +123,8 @@ Route::middleware(['auth', 'active.package'])->group(function () {
 // پنل مدیریت کاربران، سطوح دسترسی و پکیج‌ها
 // =========================================================================
 Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('login-attempts', [LoginAttemptController::class, 'index'])
+        ->middleware(['role:super_admin', 'permission:login_attempts.view'])->name('login-attempts.index');
     Route::middleware(['permission:users.manage'])->group(function () {
         Route::resource('users', UserController::class)->except(['show']);
         Route::post('users/{user}/sync-customers', [UserController::class, 'syncCustomers'])->name('users.sync-customers');
@@ -141,10 +145,10 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [OtpLoginController::class, 'showLoginForm'])->name('login');
     Route::post('/login/send-otp', [OtpLoginController::class, 'sendOtp'])
-        ->middleware('throttle:6,1')
+        ->middleware([RecordLoginAttempt::class, 'throttle:6,1'])
         ->name('login.send-otp');
     Route::post('/login/verify-otp', [OtpLoginController::class, 'verifyOtp'])
-        ->middleware('throttle:10,1')
+        ->middleware([RecordLoginAttempt::class, 'throttle:10,1'])
         ->name('login.verify-otp');
 });
 

@@ -43,10 +43,10 @@ class AuditReportSheet implements FromArray, WithTitle, ShouldAutoSize, WithEven
             foreach ($audit->items as $item) {
                 $rows[] = [
                     $item['label'],
-                    round((float) $item['official']),
+                    isset($item['official']) ? round($item['official']) : null,
                     round((float) $item['calc']),
-                    round((float) $item['diff']),
-                    round((float) ($item['percent_diff'] ?? 0), 3),
+                    isset($item['diff']) ? round($item['diff']) : null,
+                    isset($item['percent_diff']) ? round($item['percent_diff'], 3) : null,
                     $this->translateStatus($item['status']),
                 ];
             }
@@ -68,10 +68,10 @@ class AuditReportSheet implements FromArray, WithTitle, ShouldAutoSize, WithEven
                 $unitSuffix = (($item['unit'] ?? 'ریال') !== 'ریال') ? ' (' . $item['unit'] . ')' : '';
                 $rows[] = [
                     $item['label'] . $unitSuffix,
-                    round((float) $item['official']),
+                    isset($item['official']) ? round($item['official']) : null,
                     round((float) $item['calc']),
-                    round((float) $item['diff']),
-                    round((float) ($item['percent_diff'] ?? 0), 3),
+                    isset($item['diff']) ? round($item['diff']) : null,
+                    isset($item['percent_diff']) ? round($item['percent_diff'], 3) : null,
                     $this->translateStatus($item['status']),
                 ];
             }
@@ -88,6 +88,7 @@ class AuditReportSheet implements FromArray, WithTitle, ShouldAutoSize, WithEven
         return match ($status) {
             'matched' => 'منطبق',
             'minor'   => 'اختلاف جزئی',
+            'manual'  => 'ثبت دستی',
             default   => 'مغایرت',
         };
     }

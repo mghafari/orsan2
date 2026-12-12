@@ -93,7 +93,7 @@
                             <th class="py-3 bg-light">جمع کل خرید (kWh)</th>
                             <th class="py-3">مصرف‌شده (kWh)</th>
                             <th class="py-3">درصد جذب خرید</th>
-                            <th class="py-3">مازاد مصرف‌نشده</th>
+                            <th class="py-3">میزان بازخرید</th>
                             <th class="py-3">نرخ بازخرید (ریال)</th>
                             <th class="py-3 bg-light">مبلغ بازخرید (ریال)</th>
                         </tr>

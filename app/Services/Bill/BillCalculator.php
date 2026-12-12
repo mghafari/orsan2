@@ -121,6 +121,7 @@ class BillCalculator
     public function totalPrice(): float
     {
         $total = $this->totalPriceWithoutDebtandAdjustment()
+            + ($this->consum instanceof ConsumData ? $this->consum->extraTotal($this->isUnifiedBill() ? 'unified' : 'energy') : 0)
             + (float) ($this->consum->debt ?? 0)
             + (float) ($this->consum->adjustment ?? 0);
 

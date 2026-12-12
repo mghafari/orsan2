@@ -1084,6 +1084,25 @@
                     <td><span class="num-cell">{{ to_fa($sumBaseCost) }}</span></td>
                     <td><span class="num-cell">{{ to_fa($sumTotalCost) }}</span></td>
                 </tr>
+                @php
+                    $buybackByBand = [
+                        max(0, $sumMid - $bill->consum->mid),
+                        max(0, $sumPeak - $bill->consum->peak),
+                        max(0, $sumLow - $bill->consum->low),
+                        max(0, $sumFriday - $bill->consum->friday),
+                    ];
+                @endphp
+                <tr>
+                    <th colspan="2" scope="row" class="text-start">میزان بازخرید (kWh)</th>
+                    @foreach($buybackByBand as $quantity)
+                        <td><span class="num-cell">{{ to_fa($quantity) }}</span></td>
+                        @unless($loop->last)
+                            <td>—</td>
+                        @endunless
+                    @endforeach
+                    <td><strong class="num-cell">{{ to_fa(array_sum($buybackByBand)) }}</strong></td>
+                    <td colspan="2">—</td>
+                </tr>
             @endif
             </tbody>
         </table>
@@ -1384,6 +1403,10 @@
             </thead>
             <tbody>
             @forelse($audit->items as $row)
+                @if($row['status'] === 'manual')
+                    @include('report.bill.manual-extra-audit-row')
+                    @continue
+                @endif
                 @php
                     $diff    = (float) $row['diff'];
                     $status  = $row['status'];
@@ -1426,6 +1449,10 @@
             </thead>
             <tbody>
             @forelse($audit->transitItems as $row)
+                @if($row['status'] === 'manual')
+                    @include('report.bill.manual-extra-audit-row')
+                    @continue
+                @endif
                 @php
                     $diff      = (float) $row['diff'];
                     $status    = $row['status'];

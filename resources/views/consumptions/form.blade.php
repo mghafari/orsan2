@@ -546,15 +546,15 @@
                                     <input type="text" inputmode="decimal" name="debt" class="form-control number-format" value="{{ old('debt', $consumption->debt ?? 0) }}" dir="ltr">
                                 </div>
                                 <div class="col-md-3 col-sm-6">
-                                    <label class="form-label fs-12 mb-1">تعدیلات صورتحساب انرژی (ریال)</label>
+                                    <label class="form-label fs-12 mb-1">تعدیل بهای برق (انرژی، ریال)</label>
                                     <input type="text" inputmode="decimal" name="adjustment" class="form-control number-format" value="{{ old('adjustment', $consumption->adjustment ?? 0) }}" dir="ltr">
                                 </div>
                                 <div class="col-md-3 col-sm-6">
                                     <label for="transit_debt" class="form-label fs-12 mb-1">بدهی ترانزیت (ریال)</label>
                                     <input type="text" inputmode="decimal" id="transit_debt" name="transit_debt" class="form-control number-format" value="{{ old('transit_debt', $consumption->transit_debt ?? 0) }}" dir="ltr">
                                 </div>
-                                <div class="col-md-3 col-sm-6 transit-only-section">
-                                    <label class="form-label fs-12 mb-1">تعدیلات فاکتور ترانزیت (ریال)</label>
+                                <div class="col-md-3 col-sm-6">
+                                    <label class="form-label fs-12 mb-1">تعدیل بهای برق (ترانزیت، ریال)</label>
                                     <input type="text" inputmode="decimal" name="transit_adjustment" class="form-control number-format" value="{{ old('transit_adjustment', $consumption->transit_adjustment ?? 0) }}" dir="ltr">
                                 </div>
 
@@ -717,6 +717,7 @@
                         </div>
                     </div>
 
+                    @include('consumptions.partials.extra-items')
                     <div class="d-flex justify-content-between mb-5">
                         <button type="button" class="btn btn-outline-secondary px-4 btn-prev-step" data-prev="2">
                             <i class="ri-arrow-right-line me-1"></i> مرحله قبل
@@ -774,6 +775,7 @@
             { key: 'reactive_price',     label: 'بهای توان راکتیو' },
             { key: 'unused_deduction',   label: 'بستانکاری بازخرید عدم مصرف' },
             { key: 'current_total',      label: 'صورتحساب دوره جاری' },
+            { key: 'adjustment',         label: 'تعدیلات صورتحساب انرژی' },
             { key: 'debt',               label: 'بدهکار / بستانکاری قبلی صورتحساب' },
             { key: 'total_payable',      label: 'مبلغ کل قابل پرداخت قبض', highlight: true }
         ];
@@ -803,6 +805,8 @@
             { key: 'tax',                label: 'مالیات بر ارزش افزوده تجمیعی (۱۰٪)' },
             { key: 'charge',             label: 'عوارض برق تجمیعی (۱۰٪)' },
             { key: 'current_total',      label: 'صورتحساب دوره جاری' },
+            { key: 'adjustment',         label: 'تعدیلات صورتحساب انرژی' },
+            { key: 'transit_adjustment', label: 'تعدیلات ترانزیت در قبض واحد' },
             { key: 'debt',               label: 'بدهکار / بستانکاری قبلی صورتحساب' },
             { key: 'total_payable',      label: 'مبلغ کل قابل پرداخت قبض واحد', highlight: true }
         ];
@@ -1016,7 +1020,7 @@
                 let key = $(this).data('key');
                 if (key) {
                     let val = removeCommas($(this).val());
-                    energyData[key] = val !== '' ? (parseFloat(val) || 0) : (key === 'renewable_price' ? null : 0);
+                    energyData[key] = val !== '' ? (parseFloat(val) || 0) : (['renewable_price', 'tax', 'adjustment', 'transit_adjustment'].includes(key) ? null : 0);
                 }
             });
             window.officialEnergyPayload = energyData;
@@ -1029,7 +1033,7 @@
                     let key = $(this).data('key');
                     if (key) {
                         let val = removeCommas($(this).val());
-                        transitData[key] = val !== '' ? (parseFloat(val) || 0) : 0;
+                        transitData[key] = val !== '' ? (parseFloat(val) || 0) : (key === 'transit_adjustment' ? null : 0);
                     }
                 });
                 window.officialTransitPayload = transitData;
@@ -1049,7 +1053,7 @@
             let html = '';
 
             fields.forEach(item => {
-                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : (item.key === 'renewable_price' ? '' : '0');
+                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : (['renewable_price', 'tax', 'adjustment', 'transit_adjustment'].includes(item.key) ? '' : '0');
                 let borderClass = item.highlight ? 'border-success bg-success-subtle fw-bold text-success' : 'border-light-subtle';
 
                 html += `
@@ -1059,6 +1063,7 @@
                 <input type="text" inputmode="decimal"
                        class="form-control number-format official-energy-input font-monospace text-start ${borderClass}"
                        data-key="${item.key}" value="${val}" dir="ltr">
+                ${['adjustment', 'transit_adjustment'].includes(item.key) ? '<button type="button" class="btn btn-outline-primary btn-sm" data-apply-extra="' + item.label + '">اعمال در محاسبه</button>' : ''}
                 <span class="input-group-text fs-10 px-1 bg-light text-muted">ریال</span>
             </div>
         </div>`;
@@ -1072,7 +1077,7 @@
             fin = fin || {};
             let html = '';
             officialTransitFields.forEach(item => {
-                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : '0';
+                let val = fin[item.key] !== undefined && fin[item.key] !== null ? addCommas(fin[item.key]) : (item.key === 'transit_adjustment' ? '' : '0');
                 let borderClass = item.highlight ? 'border-warning bg-warning-subtle fw-bold text-dark' : 'border-light-subtle';
                 let unit = item.key === 'transit_kwh' ? 'kWh' : 'ریال';
 
@@ -1083,6 +1088,7 @@
                         <input type="text" inputmode="decimal"
                                class="form-control number-format official-transit-input font-monospace text-start ${borderClass}"
                                data-key="${item.key}" value="${val}" dir="ltr">
+                        ${item.key === 'transit_adjustment' ? '<button type="button" class="btn btn-outline-primary btn-sm" data-apply-extra="تعدیلات ترانزیت">اعمال در محاسبه</button>' : ''}
                         <span class="input-group-text fs-10 px-1 bg-light text-muted">${unit}</span>
                     </div>
                 </div>`;
@@ -1099,6 +1105,7 @@
             structureType = parseInt(structureType, 10) === 2 ? 2 : 1;
 
             $('#billing_structure_type').val(structureType);
+            document.getElementById('billing_structure_type').dispatchEvent(new Event('extra-targets-changed'));
             $('#billing_structure_switch').prop('checked', structureType === 2);
 
             if (structureType === 2) {
@@ -1506,6 +1513,18 @@
                     allErrors = allErrors.concat(stepErrors);
                 }
             }
+            $('.extra-item-row').each(function () {
+                const row = $(this);
+                for (const [key, label] of [['title', 'عنوان قلم موردی'], ['bill_type', 'قبض مقصد قلم موردی']]) {
+                    const input = row.find('[data-key="' + key + '"]');
+                    if (!String(input.val() || '').trim()) allErrors.push({step: 3, field: input, label});
+                }
+                const amount = row.find('[data-key="amount"]');
+                const digits = removeCommas(amount.val()).replace(/٬/g, '');
+                if (!/^\d{1,18}$/.test(digits) || /^0+$/.test(digits)) {
+                    allErrors.push({step: 3, field: amount, label: 'مبلغ صحیح و مثبت قلم موردی به ریال'});
+                }
+            });
             return allErrors;
         }
 
@@ -1713,6 +1732,7 @@
                         if (isEnergyOrUnified) {
                             ensureHiddenInput('temp_energy_bill_file', response.temp_file_path || '');
                             let fin = Object.assign({}, extracted.official_financials || {}, extracted);
+                            delete fin.official_financials;
 
                             fin.renewable_price = extracted.official_financials?.renewable_price ?? extracted.renewable_price ?? null;
 
@@ -1721,12 +1741,9 @@
                             let cleanDebt = parseFloat(removeCommas(rawDebt)) || 0;
                             fin.debt      = cleanDebt;
 
-                            let rawEnergyAdj   = fin.adjustment ?? extracted.adjustment ?? 0;
-                            let cleanEnergyAdj = parseFloat(removeCommas(rawEnergyAdj)) || 0;
-                            fin.adjustment     = cleanEnergyAdj;
-
                             if (currentStruct === 2) {
                                 $('#transit_debt').val(addCommas(fin.transit_debt ?? 0));
+                                $('[name="transit_adjustment"]').val(addCommas(extracted.transit_price_adjustment));
                             }
 
                             window.officialEnergyPayload = fin;
@@ -1742,7 +1759,7 @@
                             if (extracted.use_power)      $('[name="use_power"]').val(addCommas(extracted.use_power));
                             if (extracted.contract_power) $('#contract_power').val(addCommas(extracted.contract_power));
                             $('[name="debt"]').val(addCommas(cleanDebt));
-                            $('[name="adjustment"]').val(addCommas(cleanEnergyAdj));
+                            $('[name="adjustment"]').val(addCommas(extracted.energy_price_adjustment));
 
                             if (extracted.adjustment_type !== undefined && extracted.adjustment_type !== null) {
                                 let isChecked = (String(extracted.adjustment_type) === '1' || extracted.adjustment_type === true);
@@ -1782,14 +1799,10 @@
                                 $('#transit_debt').val(addCommas(td.transit_debt));
                             }
 
-                            let rawAdj = td.transit_adjustment ?? td.adjustment ?? td.transit_adjustments ?? 0;
-                            let cleanAdj = parseFloat(removeCommas(rawAdj)) || 0;
-                            td.transit_adjustment = cleanAdj;
-
-                            let $transitAdjInput = $('[name="transit_adjustment"]');
-                            if ($transitAdjInput.length > 0) {
-                                $transitAdjInput.val(addCommas(cleanAdj));
-                            }
+                            td.transit_adjustment = extracted.transit_data?.transit_adjustment ?? td.transit_adjustment ?? null;
+                            delete td.transit_data;
+                            delete td.official_financials;
+                            $('[name="transit_adjustment"]').val(addCommas(extracted.transit_price_adjustment));
 
                             window.officialTransitPayload = td;
                             ensureHiddenInput('official_transit_data', JSON.stringify(td));
@@ -1845,7 +1858,7 @@
         $(document).ready(function () {
             let initialStruct = $('#billing_structure_type').val() || 1;
             const initialSelectedCustomer = $('#customer_id').find('option:selected');
-            if (!window.isEditMode && initialSelectedCustomer.val()) {
+            if (!window.isEditMode && !@js(session()->hasOldInput('billing_structure_type')) && initialSelectedCustomer.val()) {
                 const customerDefaultStruct = initialSelectedCustomer.data('billing-structure');
                 if (customerDefaultStruct) {
                     initialStruct = customerDefaultStruct;

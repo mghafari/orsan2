@@ -26,6 +26,7 @@ class ConsumData
         public readonly int $days_count = 30,
         public readonly float $transit_debt = 0,
         public readonly ?int $id = null,
+        public readonly array $extra_items = [],
     ) {}
 
     /**
@@ -34,6 +35,11 @@ class ConsumData
     public function isUnifiedBill(): bool
     {
         return $this->billing_structure_type === self::BILLING_UNIFIED;
+    }
+
+    public function extraTotal(string $billType): int|float
+    {
+        return collect($this->extra_items)->where('bill_type', $billType)->sum('amount');
     }
 
     /**
@@ -131,6 +137,7 @@ class ConsumData
             adjustment:             (float) ($model->adjustment ?? 0),
             transit_adjustment:     (float) ($model->transit_adjustment ?? 0),
             id:                     $model->getKey(),
+            extra_items:            $model->exists ? $model->extraItems->toArray() : [],
             transit_debt:           (float) ($model->transit_debt ?? 0),
             debt:                   (float) ($model->debt ?? 0),
             apply_abuse_penalty:    (bool)  ($model->apply_abuse_penalty ?? true),
@@ -146,6 +153,7 @@ class ConsumData
     {
         return new self(
             mid:                    (float) ($array['mid'] ?? $array['all_mid_use'] ?? 0),
+            extra_items:            $array['extra_items'] ?? [],
             peak:                   (float) ($array['peak'] ?? $array['all_pik_use'] ?? 0),
             low:                    (float) ($array['low'] ?? $array['all_low_use'] ?? 0),
             friday:                 (float) ($array['friday'] ?? $array['all_friday_use'] ?? 0),
@@ -167,6 +175,7 @@ class ConsumData
     {
         return [
             'mid'                    => $this->mid,
+            'extra_items'            => $this->extra_items,
             'peak'                   => $this->peak,
             'low'                    => $this->low,
             'friday'                 => $this->friday,

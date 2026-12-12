@@ -27,6 +27,7 @@
                                     <div class="alert alert-success border-0 fs-13">
                                         <i class="ri-verified-badge-line fs-18 align-middle me-1"></i>
                                         این نقش دارای دسترسی کامل (Super Admin) به تمام ماژول‌ها و روت‌های سامانه است.
+                                        گزارش ورود کاربران فقط برای همین نقش فعال است.
                                     </div>
                                 @else
                                     @foreach($permissionGroups as $groupTitle => $perms)
@@ -38,6 +39,7 @@
                                                 <div class="form-check mb-1 me-2">
                                                     <input class="form-check-input" type="checkbox"
                                                            name="permissions[]"
+                                                           @disabled($perm->name === 'login_attempts.view')
                                                            value="{{ $perm->id }}"
                                                            id="role_{{ $role->id }}_perm_{{ $perm->id }}"
                                                         {{ in_array($perm->id, $rolePermIds) ? 'checked' : '' }}>

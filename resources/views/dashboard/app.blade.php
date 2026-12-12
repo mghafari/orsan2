@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
+    @include('layouts.partials.pwa')
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -290,6 +291,7 @@
         </div>
 
         <div class="d-flex align-items-center gap-3">
+            <button type="button" data-install-orsan hidden class="btn btn-outline-primary btn-sm">نصب برنامه اُرسان</button>
             <!-- انتخاب دوره زمانی -->
             <select class="form-select form-select-sm d-none d-md-block" style="width: 170px;">
                 <option selected>دوره جاری (آبان ۱۴۰۵)</option>

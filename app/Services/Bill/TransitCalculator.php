@@ -81,7 +81,8 @@ class TransitCalculator
      */
     public function totalPrice(): float
     {
-        return (float) ($this->price() + $this->tax() + $this->adjustment() + ($this->consumption->transit_debt ?? 0));
+        $extras = $this->consumption instanceof \App\ValueObjects\ConsumData ? $this->consumption->extraTotal('transit') : 0;
+        return (float) ($this->price() + $this->tax() + $this->adjustment() + ($this->consumption->transit_debt ?? 0) + $extras);
     }
 
     /**
