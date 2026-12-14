@@ -287,6 +287,18 @@
                     @endcanany
                 @endcanany
 
+            <!-- دسته بندی: مدیریت مالی، پرداخت‌ها و تعدیل -->
+                @canany(['reports.bill', 'finance.adjustments'])
+                    <li class="slide__category"><span class="category-name">مدیریت مالی و پرداخت‌ها</span></li>
+
+                    <li class="slide">
+                        <a href="{{ route('finance.adjustments.index') }}" class="side-menu__item {{ request()->routeIs('finance.adjustments.*') ? 'active' : '' }}">
+                            <i class="ri-wallet-3-line side-menu__icon fs-18"></i>
+                            <span class="side-menu__label">پرداخت‌ها و تعدیل بهای برق</span>
+                        </a>
+                    </li>
+                @endcanany
+
             <!-- دسته بندی: تنظیمات و نرخ‌های پایه -->
                 @canany(['periods.manage', 'term_settings.manage'])
                     <li class="slide__category"><span class="category-name">تعرفه‌گذاری و پایه‌ها</span></li>
@@ -322,12 +334,12 @@
                     <li class="slide__category"><span class="category-name">مدیریت سیستم و دسترسی‌ها</span></li>
 
                     @role('super_admin')
-                        <li class="slide">
-                            <a href="{{ route('admin.login-attempts.index') }}" class="side-menu__item {{ request()->routeIs('admin.login-attempts.index') ? 'active' : '' }}">
-                                <i class="ri-login-box-line side-menu__icon fs-18"></i>
-                                <span class="side-menu__label">گزارش ورود کاربران</span>
-                            </a>
-                        </li>
+                    <li class="slide">
+                        <a href="{{ route('admin.login-attempts.index') }}" class="side-menu__item {{ request()->routeIs('admin.login-attempts.index') ? 'active' : '' }}">
+                            <i class="ri-login-box-line side-menu__icon fs-18"></i>
+                            <span class="side-menu__label">گزارش ورود کاربران</span>
+                        </a>
+                    </li>
                     @endrole
 
                     @can('users.manage')

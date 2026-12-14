@@ -16,6 +16,8 @@ use App\Http\Controllers\Report\BillController;
 use App\Http\Controllers\Report\PeriodicReportController;
 use App\Http\Controllers\TermSettingController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Finance\FinanceAdjustmentController;
+
 
 // صفحه نمایش خطای عدم اعتبار یا انقضای پکیج (خارج از میدلور active.package)
 Route::middleware(['auth'])->get('/subscription-expired', function () {
@@ -151,6 +153,42 @@ Route::middleware('guest')->group(function () {
         ->middleware([RecordLoginAttempt::class, 'throttle:10,1'])
         ->name('login.verify-otp');
 });
+
+
+Route::prefix('finance/adjustments')->name('finance.adjustments.')->group(function () {
+    Route::get('/', [FinanceAdjustmentController::class, 'index'])->name('index');
+    Route::post('/customers/{customer}/rules', [FinanceAdjustmentController::class, 'storeRule'])->name('rules.store');
+    Route::post('/customers/{customer}/ledger', [FinanceAdjustmentController::class, 'storeLedgerEntry'])->name('ledger.store');
+    Route::post('/customers/{customer}/payments', [FinanceAdjustmentController::class, 'storePayment'])->name('payments.store');
+    Route::post('/customers/{customer}/calculate', [FinanceAdjustmentController::class, 'calculateAdjustment'])->name('calculate');
+    Route::delete('/payments/{payment}', [FinanceAdjustmentController::class, 'destroyPayment'])->name('payments.destroy');
+});
+
+
+Route::prefix('finance/adjustments')->name('finance.adjustments.')->group(function () {
+    Route::get('/', [FinanceAdjustmentController::class, 'index'])->name('index');
+    Route::get('/print', [FinanceAdjustmentController::class, 'print'])->name('print');
+
+    // قوانین و ضرایب دوره‌ای
+    Route::post('/customers/{customer}/rules', [FinanceAdjustmentController::class, 'storeRule'])->name('rules.store');
+    Route::put('/rules/{rule}', [FinanceAdjustmentController::class, 'updateRule'])->name('rules.update');
+    Route::delete('/rules/{rule}', [FinanceAdjustmentController::class, 'destroyRule'])->name('rules.destroy');
+
+    // دفتر کل صورتحساب‌ها و اصلاحیه‌های بستانکار
+    Route::post('/customers/{customer}/ledger', [FinanceAdjustmentController::class, 'storeLedgerEntry'])->name('ledger.store');
+    Route::put('/ledger/{entry}', [FinanceAdjustmentController::class, 'updateLedgerEntry'])->name('ledger.update');
+    Route::post('/customers/{customer}/credits', [FinanceAdjustmentController::class, 'storeCreditAdjustment'])->name('credits.store');
+    Route::delete('/ledger/{entry}', [FinanceAdjustmentController::class, 'destroyLedgerEntry'])->name('ledger.destroy');
+
+    // پرداخت‌ها و محاسبات تعدیل
+    Route::post('/customers/{customer}/payments', [FinanceAdjustmentController::class, 'storePayment'])->name('payments.store');
+    Route::put('/payments/{payment}', [FinanceAdjustmentController::class, 'updatePayment'])->name('payments.update');
+    Route::delete('/payments/{payment}', [FinanceAdjustmentController::class, 'destroyPayment'])->name('payments.destroy');
+    Route::post('/customers/{customer}/calculate', [FinanceAdjustmentController::class, 'calculateAdjustment'])->name('calculate');
+    Route::post('/customers/{customer}/recalculate-all', [FinanceAdjustmentController::class, 'recalculateAll'])->name('recalculate_all');
+});
+
+
 
 // مسیر خروج از حساب کاربری
 Route::post('/logout', [OtpLoginController::class, 'logout'])
